@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#a9cdbf">
-<meta name="description" content="북촌, 여의도, 마린시티를 종이 모형으로 만들어 돌려 보고 그림으로 저장해요.">
+<meta name="description" content="북촌, 마린시티, 제주 같은 동네를 종이 모형으로 만들어 돌려 보고, 골목을 걷고, 그림으로 저장해요.">
 <title>Slab, 종이로 만든 동네</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -15,6 +15,7 @@
   <canvas id="stage" class="swap" tabindex="0" role="application" aria-label="Slab 종이 모형. 화살표 키로 돌리고 더하기, 빼기 키로 확대해요."></canvas>
 
   <header class="head">
+    <div class="marks" id="marks" hidden><span id="marks-row" aria-hidden="true"></span><b id="marks-text"></b></div>
     <p class="hush" lang="en">Slab</p>
     <h1 id="title">종이로 만든 북촌</h1>
     <p id="line"></p>
@@ -22,6 +23,10 @@
   <button class="reset" id="home" type="button">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.5 12 5l7 5.5V19H5z"/><path d="M12 5v14"/></svg>
     <span>처음 각도</span>
+  </button>
+  <button class="reset quit" id="quiz-quit" type="button" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg>
+    <span>그만두기</span>
   </button>
 
   <p class="hint" id="hint"></p>
@@ -32,23 +37,39 @@
     <button class="save" id="retry" type="button">다시 받기</button>
   </section>
 
+  <div class="stroll" id="stroll" role="group" aria-label="골목 걷기">
+    <button type="button" data-step="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.500v-15m-6 6 6-6 6 6"/></svg>앞으로</button>
+    <button type="button" data-step="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.500v15m-6-6 6 6 6-6"/></svg>뒤로</button>
+    <button type="button" id="walk-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.500h5.500v15H14"/><path d="M14.500 12h-10m4-4-4 4 4 4"/></svg>모형으로 나가기</button>
+  </div>
+
+  <section class="missed" id="missed" aria-labelledby="missed-title" hidden>
+    <h2 id="missed-title">틀린 동네</h2>
+    <ul id="missed-list"></ul>
+  </section>
+
   <form class="bench" id="bench" aria-label="모형 도구">
-    <fieldset class="towns"><legend>동네</legend>
-      <label><input type="radio" name="town" value="bukchon" checked><span>북촌</span></label>
-      <label><input type="radio" name="town" value="yeouido"><span>여의도</span></label>
-      <label><input type="radio" name="town" value="marine"><span>마린시티</span></label>
-    </fieldset>
+    <div class="picks" id="picks" role="group" aria-label="보기" hidden></div>
+    <div class="place">
+      <button class="step" id="prev" type="button" aria-label="앞 동네"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.500 5.500-6.500 6.500 6.500 6.500"/></svg></button>
+      <button class="town" id="town-open" type="button" popovertarget="album" aria-expanded="false"><span class="hush">동네 고르기, 지금 </span><span id="town-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14.500 6-6 6 6"/></svg></button>
+      <button class="step" id="next" type="button" aria-label="다음 동네"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 5.500 6.500 6.500-6.500 6.500"/></svg></button>
+    </div>
 
     <div class="time">
-      <label for="hour"><span class="hush">시각</span><b id="part"></b><output id="clock" for="hour"></output></label>
-      <div class="sky" id="sky">
-        <svg viewBox="0 0 300 48" preserveAspectRatio="none" aria-hidden="true">
-          <path class="far" d="M0 34 40 24 78 33 122 19 168 32 214 22 258 31 300 21V48H0Z"/>
-          <path class="near" d="M0 42 52 33 104 42 160 31 206 40 262 32 300 40V48H0Z"/>
-        </svg>
-        <i id="orb"></i>
-        <input id="hour" type="range" min="5" max="24" step="0.25" value="14">
+      <button class="tool play" id="play" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M8 5.500v13l10.500-6.500z"/><path class="halt" d="M7.500 6h3v12h-3zM13.500 6h3v12h-3z"/></svg><span id="play-label">하루 보기</span></button>
+      <div class="dial">
+        <label for="hour"><span class="hush">시각</span><b id="part"></b><output id="clock" for="hour"></output></label>
+        <div class="sky" id="sky">
+          <svg viewBox="0 0 300 48" preserveAspectRatio="none" aria-hidden="true">
+            <path class="far" d="M0 34 40 24 78 33 122 19 168 32 214 22 258 31 300 21V48H0Z"/>
+            <path class="near" d="M0 42 52 33 104 42 160 31 206 40 262 32 300 40V48H0Z"/>
+          </svg>
+          <i id="orb"></i>
+          <input id="hour" type="range" min="5" max="24" step="0.25" value="14">
+        </div>
       </div>
+      <button class="tool now" id="now" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/></svg><span>지금</span></button>
     </div>
 
     <fieldset class="seasons"><legend>계절</legend>
@@ -62,12 +83,57 @@
         <svg viewBox="0 0 28 28" aria-hidden="true"><g fill="#4f8fbd"><path id="sf" d="M13 14V8.600L9.800 6.400 11 4.800l2 1.300V2h2v4.100l2-1.300 1.200 1.600L15 8.600V14Z"/><use href="#sf" transform="rotate(60 14 14)"/><use href="#sf" transform="rotate(120 14 14)"/><use href="#sf" transform="rotate(180 14 14)"/><use href="#sf" transform="rotate(240 14 14)"/><use href="#sf" transform="rotate(300 14 14)"/></g></svg>겨울</span></label>
     </fieldset>
 
-    <button class="save" id="save" type="button">
+    <button class="tool names" id="names" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v8H4z"/><path d="M12 13v7"/></svg><span>이름표</span></button>
+
+    <button class="tool paper" id="paper" type="button" popovertarget="papers" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="under" d="M8.500 3.500h12v13h-12z"/><path class="top" d="M3.500 7.500h12V16l-4.500 4.500H3.500z"/><path d="M15.500 16H11v4.500"/></svg><span>종이<span class="hush"> 바꾸기, 지금 <span id="paper-name"></span></span></span></button>
+
+    <button class="save" id="save" type="button" popovertarget="keep" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h11l5 5v11H4z"/><path d="M15 4v5h5"/><path d="M12 10v6.500m-3-2.800 3 2.800 3-2.800"/></svg>
-      <span id="save-label">그림 저장</span>
+      <span id="save-label">저장</span>
     </button>
     <a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 기여자</a>
   </form>
+
+  <section class="card" id="card" aria-labelledby="card-title" hidden>
+    <h2 id="card-title"></h2>
+    <p id="card-line"></p>
+    <div class="acts">
+      <button class="plant" id="plant" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 20.500v-17"/><path d="M6.500 4.500h11.500l-3 4 3 4H6.500"/></svg>깃발 꽂기</button>
+      <button class="plant" id="pull" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 20.500v-17"/><path d="M6.500 4.500h11.500l-3 4 3 4H6.500"/></svg>깃발 뽑기</button>
+      <button class="plant" id="walk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12.500" cy="4.500" r="2"/><path d="M12.500 9v5l3.500 6.500M12.500 14 9 20.500M12.500 9 8.500 11v3M12.500 9.500l3.500 3 2.500-.5"/></svg>여기서 걷기</button>
+      <button class="plant" id="cutout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.500" cy="6.500" r="2.500"/><circle cx="6.500" cy="17.500" r="2.500"/><path d="M8.500 8 20 17M8.500 16 20 7"/></svg>오려 붙이기 도안</button>
+    </div>
+    <form id="plant-form" hidden>
+      <label for="flag-name">깃발에 쓸 이름</label>
+      <input id="flag-name" type="text" maxlength="10" autocomplete="off" enterkeyhint="done">
+      <button class="stick" type="submit">꽂기</button>
+    </form>
+    <button class="shut" id="card-close" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button>
+  </section>
+
+  <section class="album" id="album" popover aria-label="동네 고르기">
+    <header><div class="album-name"><h2>어느 동네를 볼까요</h2><p id="seen-text"></p></div><button class="plant" id="quiz-start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.500 8 4.500v8l-8 4.500L4 16V8z"/><path d="M9.700 10.200a2.300 2.300 0 1 1 3.400 2c-.8.450-1.100.9-1.100 1.600"/><path d="M12 16.300v.1"/></svg>동네 맞히기</button><button class="plant" id="tour-start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.600-5.700"/><path d="M17.500 2.800v3.900h-3.900"/><path d="M10.300 9.200v5.600l4.400-2.800z"/></svg>돌려 보기</button><div class="album-find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 4.800 4.800"/></svg><input id="find" type="search" placeholder="이름이나 초성" aria-label="동네 찾기" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="shut" id="find-clear" type="button" aria-label="찾는 글 지우기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button></div><button class="plant" id="unseen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500s-6.500-5.700-6.500-10.500a6.500 6.500 0 0 1 13 0c0 4.800-6.500 10.500-6.500 10.500z"/><path d="M10.200 8.600a1.900 1.900 0 1 1 2.700 1.700c-.6.300-.9.700-.9 1.200"/><path d="M12 13.700v.1"/></svg><span>안 가 본 동네로</span></button><nav class="album-tabs" id="album-tabs" aria-label="동네 묶음"></nav><button class="shut" type="button" popovertarget="album" popovertargetaction="hide" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button></header>
+    <div class="album-list" id="album-list"></div>
+    <svg class="album-more" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.500 6 6 6-6"/></svg>
+    <p class="album-credit">© OpenStreetMap 기여자</p>
+  </section>
+
+  <section class="papers" id="papers" popover aria-label="종이 바꾸기">
+    <fieldset id="papers-list"><legend>종이</legend></fieldset>
+  </section>
+
+  <section class="keep" id="keep" popover aria-label="저장하고 보내기">
+    <button type="button" data-save="view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 6h17v12h-17z"/><path d="m3.500 15.500 5-4.500 4 3.500 3-2.500 5 4"/></svg><b>지금 보는 그림</b><span>화면에 보이는 모습 그대로</span></button>
+    <button type="button" data-save="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v18H7z"/><path d="M10 6.500h4"/><path d="m7 17 3.500-3 2.500 2 4-3"/></svg><b>휴대폰 배경</b><span>위쪽에 시계 자리를 비운 세로 그림</span></button>
+    <button type="button" data-save="square"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 4.500h15v15h-15z"/><path d="m4.500 16 5-4.500 4 3.500 2.500-2 3.500 3"/></svg><b>정사각 그림</b><span>프로필이나 게시물에 맞는 그림</span></button>
+    <button type="button" data-save="video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 6h17v12h-17z"/><path d="M10 9.200v5.600l4.800-2.800z"/></svg><b>하루 영상</b><span>새벽부터 자정까지 12초</span></button>
+    <button type="button" data-save="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.700 0l3.100-3.100a4 4 0 0 0-5.700-5.700L12 6.300"/><path d="M14 10a4 4 0 0 0-5.700 0l-3.100 3.100a4 4 0 0 0 5.700 5.700l1.100-1.100"/></svg><b>링크 보내기</b><span>동네, 시각, 계절, 깃발까지 담은 주소</span></button>
+  </section>
+
+  <button class="tour" id="tour" type="button" hidden><span class="tour-name"><span class="hush">돌려 보기 끝내기, 지금 </span><b id="tour-town"></b><span id="tour-credit">© OpenStreetMap 기여자</span></span></button>
+
+  <div class="film" id="film" hidden><span>하루를 영상으로 담고 있어요</span><b id="film-left"></b><button type="button" id="film-stop">그만두기</button></div>
+  <p class="toast" id="toast" aria-hidden="true" hidden></p>
   <p class="hush" id="say" role="status"></p>
 </main>
 <script type="module" src="/src/main.ts"></script>

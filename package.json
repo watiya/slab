@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "data": "node scripts/build-data.mjs",
+    "thumbs": "node scripts/thumbs.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

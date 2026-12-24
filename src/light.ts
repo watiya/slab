@@ -15,11 +15,13 @@ const KEYS: Key[] = [
   { h: 19.5, side: -88, up: 22, sun: '#c77a9c', sunI: 0.3, sky: '#6a68b4', skyI: 0.36, bounce: '#8a5a90', bounceI: 0.1, lamp: 0.85 },
   { h: 21, side: -60, up: 42, sun: '#93a6e8', sunI: 0.26, sky: '#4c60b0', skyI: 0.29, bounce: '#574a86', bounceI: 0.07, lamp: 1 },
   { h: 24, side: -48, up: 48, sun: '#8ba0e8', sunI: 0.23, sky: '#4658a8', skyI: 0.27, bounce: '#4a4280', bounceI: 0.07, lamp: 1 },
+  // 하루 보기에서만 지나는 한밤. 다음 날 5시로 이어진다
+  { h: 29, side: 95, up: 34, sun: '#93a6e8', sunI: 0.17, sky: '#4c5ea8', skyI: 0.24, bounce: '#5a4a86', bounceI: 0.07, lamp: 0.9 },
 ]
 export const HOURS = { min: 5, max: 24 }
 
 export function lightAt(hour: number) {
-  const h = Math.min(Math.max(hour, HOURS.min), HOURS.max)
+  const h = Math.min(Math.max(hour, HOURS.min), HOURS.max + 5)
   const i = Math.max(1, KEYS.findIndex((k) => k.h >= h))
   const [a, b] = [KEYS[i - 1], KEYS[i]]
   const t = (h - a.h) / (b.h - a.h)
@@ -28,7 +30,7 @@ export function lightAt(hour: number) {
   return { side: n('side'), up: n('up'), sun: c('sun'), sunI: n('sunI'), sky: c('sky'), skyI: n('skyI'), bounce: c('bounce'), bounceI: n('bounceI'), lamp: n('lamp') }
 }
 
-export const partOfDay = (h: number) => (h < 6 ? '새벽' : h < 11 ? '아침' : h < 17 ? '낮' : h < 19.25 ? '노을' : '밤')
+export const partOfDay = (h: number) => (h < 6 || h > 24 ? '새벽' : h < 11 ? '아침' : h < 17 ? '낮' : h < 19.25 ? '노을' : '밤')
 export function clock(h: number) {
   const m = Math.round((h % 1) * 60)
   const H = Math.floor(h) % 24
@@ -49,4 +51,12 @@ export const TREES: Record<Season, [string[], string[]]> = {
   summer: [['#6fae5f', '#86bd68', '#559a5c', '#9cc872'], ['#4b8c58', '#5d9c5e', '#3d7a55', '#74ac64']],
   autumn: [['#e8843c', '#f0b03f', '#d2573a', '#f4c65a', '#e8843c'], ['#c9643a', '#dd9a3c', '#8f9a4e', '#b84f3a', '#e6b04a']],
   winter: [['#e9f0f5', '#d9e5ee', '#f5f8fa', '#cbb9a6'], ['#e4edf2', '#8fb0a2', '#f3f7fa', '#a9c4ba']],
+}
+
+/** 동네의 지금. 보는 곳이 어디든 그 동네 시각(기본은 한국)으로, 15분 칸에 맞춘다. 자정과 새벽 5시 사이는 24~29시로 센다. 남반구(호주)는 계절이 반대다 */
+export function nowIn(d: Date, zone = 'Asia/Seoul'): { hour: number; season: Season } {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', month: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(d)
+  const n = (type: string) => Number(p.find((x) => x.type === type)!.value)
+  const h = Math.floor((n('hour') + n('minute') / 60) * 4) / 4
+  return { hour: h < HOURS.min ? h + 24 : h, season: (['winter', 'spring', 'summer', 'autumn'] as const)[Math.floor(((n('month') + (zone.startsWith('Australia/') ? 6 : 0)) % 12) / 3)] }
 }

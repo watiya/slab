@@ -12,6 +12,10 @@ export const uniforms = {
   uLamp: { value: 0 },
   uMotion: { value: 1 },
   uGrow: { value: 1 },
+  /** 골목을 걷는 사람의 자리(x, z)와 걷는 중인지(1) */
+  uEye: { value: new THREE.Vector3() },
+  /** 종이 바꾸기(tones.ts). 원래 색을 남기는 정도와 종이의 어두운 색, 밝은 색 */
+  uKeep: { value: 1 }, uDark: { value: new THREE.Color() }, uPale: { value: new THREE.Color() },
   uGreen: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
 }
 
@@ -60,6 +64,7 @@ attribute vec3 aK;
 attribute vec4 aW;
 attribute vec4 aB;
 uniform float uGrow;
+uniform vec3 uEye;
 varying vec3 vK;
 varying vec4 vW;
 varying vec3 vWp;
@@ -85,7 +90,17 @@ const vertexMove = /* glsl */ `
   }
 #else
   if (uGrow < 1.0 && aB.w >= 0.0) transformed = fold(transformed, aB.xyz, aB.w);
-#endif`
+#endif
+// 골목에 내려서면 길과 풀밭의 두께가 담처럼 보여서 얇게 누르고, 눈앞의 나무는 옆으로 비키듯 줄인다
+if (uEye.z > 0.5) {
+#ifdef USE_INSTANCING
+  vec3 foot = instanceMatrix[3].xyz;
+  if (aK.x > 7.5 && aK.x < 9.5 && foot.y > 0.0 && foot.y < 0.21) transformed *= smoothstep(1.6, 4.2, distance(foot.xz, uEye.xy));
+  if (foot.y > 0.0 && foot.y < 1.1) transformed.y -= foot.y * 0.78 / max(length(instanceMatrix[1].xyz), 0.001);
+#else
+  if (aB.w < 0.0 && transformed.y > 0.0 && transformed.y < 1.1) transformed.y *= 0.22;
+#endif
+}`
 
 const fragPars = /* glsl */ `
 varying vec3 vK;
@@ -98,6 +113,10 @@ uniform float uSnow;
 uniform float uLamp;
 uniform float uMotion;
 uniform vec3 uGreen[5];
+uniform float uKeep;
+uniform vec3 uDark;
+uniform vec3 uPale;
+vec3 toned(vec3 c) { float k = clamp((sqrt(dot(c, vec3(0.2126, 0.7152, 0.0722))) - 0.22) / 0.74, 0.0, 1.0); return mix(mix(uDark, uPale, k), c, uKeep); }
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // 확대해도 종이 결의 굵기가 화면에서 비슷하게 남는다
 vec3 paper(vec2 p, float px) {
@@ -178,6 +197,7 @@ if (kind == 1) {
   diffuseColor.rgb *= 1.0 - 0.20 * rim * uSnow;
   diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, cover * uSnow);
 }
+if (uKeep < 1.0) diffuseColor.rgb = toned(diffuseColor.rgb);
 // 밤에는 작업대를 푸른 색지로 갈아 댄다. 노란 종이에 달빛이 닿으면 탁한 갈색이 된다
 if (kind == 7) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.50, 0.74), uLamp * 0.78);
 if (kind == 4) diffuseColor.rgb *= 1.0 + 0.28 * (1.0 - uLamp);

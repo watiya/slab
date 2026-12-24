@@ -56,6 +56,19 @@ export function inset(r: Ring, d: number): Ring | null {
   }
   return out
 }
+/** 점들을 감싸는 볼록한 고리(반시계) */
+export function hull(all: P[]): Ring {
+  const p = [...all].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const half = (list: P[]) => {
+    const o: P[] = []
+    for (const q of list) {
+      while (o.length > 1 && (o.at(-1)![0] - o.at(-2)![0]) * (q[1] - o.at(-2)![1]) - (o.at(-1)![1] - o.at(-2)![1]) * (q[0] - o.at(-2)![0]) <= 0) o.pop()
+      o.push(q)
+    }
+    return o.slice(0, -1)
+  }
+  return [...half(p), ...half([...p].reverse())]
+}
 export const unit = (a: P, b: P): P => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
@@ -63,8 +76,8 @@ export const unit = (a: P, b: P): P => {
 
 export type Wing = { c: P; u: P; l: number; w: number }
 
-/** ㄱ자, ㄷ자 집을 네모 채들로 나눈다. c 가운데, u 긴 쪽 방향, l 길이, w 폭 */
-export function wings(r: Ring): Wing[] {
+/** ㄱ자, ㄷ자 집을 네모 채들로 나눈다. c 가운데, u 긴 쪽 방향, l 길이, w 폭. yards 는 비워 둘 안마당 */
+export function wings(r: Ring, yards: Ring[] = []): Wing[] {
   // 가장 긴 변들의 방향을 집의 방향으로 본다
   const votes = new Map<number, number>()
   for (let i = 0; i < r.length; i++) {
@@ -92,14 +105,19 @@ export function wings(r: Ring): Wing[] {
     const [w, h] = [bx - ax, by - ay]
     return { c: [mx * co - my * si, mx * si + my * co], u: w >= h ? [co, si] : [-si, co], l: Math.max(w, h), w: Math.min(w, h) }
   }
-  const full = Math.abs(area(r)) / ((x1 - x0) * (y1 - y0))
+  const open = yards.filter((y) => Math.abs(area(y)) > Math.abs(area(r)) * 0.06).map((y) => y.map(([a, b]): P => [a * co + b * si, -a * si + b * co]))
+  const size = Math.abs(area(r)) - open.reduce((n, y) => n + Math.abs(area(y)), 0)
+  const full = open.length ? 0 : size / ((x1 - x0) * (y1 - y0))
   if (full > 0.8) return [back(x0, y0, x1, y1)]
   // 격자로 나눠 가장 큰 네모부터 떼어 낸다
   const N = 14
   const [dx, dy] = [(x1 - x0) / N, (y1 - y0) / N]
-  const cell = Array.from({ length: N }, (_, j) => Array.from({ length: N }, (_, i) => inside(x0 + (i + 0.5) * dx, y0 + (j + 0.5) * dy, q)))
+  const cell = Array.from({ length: N }, (_, j) => Array.from({ length: N }, (_, i) => {
+    const [x, y] = [x0 + (i + 0.5) * dx, y0 + (j + 0.5) * dy]
+    return inside(x, y, q) && !open.some((o) => inside(x, y, o))
+  }))
   const out: Wing[] = []
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < (open.length ? 6 : 4); k++) {
     let top = [0, 0, 0, 0, 0]
     for (let j0 = 0; j0 < N; j0++) for (let i0 = 0; i0 < N; i0++) {
       let lim = N
@@ -112,7 +130,7 @@ export function wings(r: Ring): Wing[] {
       }
     }
     const [a, i0, j0, i1, j1] = top
-    if (!a || (out.length && (a < Math.abs(area(r)) * 0.12 || Math.min((i1 - i0) * dx, (j1 - j0) * dy) < 0.45))) break
+    if (!a || (out.length && (a < size * (open.length ? 0.07 : 0.12) || Math.min((i1 - i0) * dx, (j1 - j0) * dy) < 0.45))) break
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) cell[j][i] = false
     out.push(back(x0 + i0 * dx, y0 + j0 * dy, x0 + i1 * dx, y0 + j1 * dy))
   }
