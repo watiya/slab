@@ -1,8 +1,8 @@
 /* Slab. 아래 도구는 색지 두 장을 겹친 작업대 앞자락 */
-@font-face { font-family: "Pretendard Variable"; src: url("./fonts/Pretendard.woff2") format("woff2"); font-weight: 45 920; font-display: swap; }
+@font-face { font-family: "Slab Sans"; src: url("./fonts/SlabSans.woff2") format("woff2"); font-weight: 45 920; font-display: swap; }
 
 :root {
-  --sans: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --sans: "Slab Sans", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   --desk: #a9cdbf;
   --on-desk: #14171c;
   --mount: #e2654c;

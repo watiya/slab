@@ -132,7 +132,7 @@ async function savePicture() {
   $('save-label').textContent = '저장 중'
   const { town, hour, season } = state
   try {
-    await document.fonts.load('780 40px "Pretendard Variable"', '종이')
+    await document.fonts.load('780 40px "Slab Sans"', '종이')
     const foot = innerWidth <= 720 ? 34 : 26
     const { pixels, w, h, scale } = await stage.photo(2880, foot)
     const c = document.createElement('canvas')
@@ -140,7 +140,7 @@ async function savePicture() {
     const g = c.getContext('2d')!
     g.putImageData(new ImageData(pixels, w, h), 0, 0)
     const u = Math.min(w, h * 1.4) / 1000
-    const font = (weight: number, size: number) => `${weight} ${Math.round(size * u)}px "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", sans-serif`
+    const font = (weight: number, size: number) => `${weight} ${Math.round(size * u)}px "Slab Sans", Pretendard, "Apple SD Gothic Neo", sans-serif`
     const base = h - Math.round(30 * u)
     const credit = `${SEASONS[season].name} ${partOfDay(hour)}, © OpenStreetMap 기여자`
     g.font = font(520, 14.5); g.letterSpacing = '-0.01em'
