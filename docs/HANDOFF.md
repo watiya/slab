@@ -1,6 +1,6 @@
 # Slab 인계 (옛 임시 이름 종이 동네)
 
-2026-12-24. 시험판 완성. 비공개 레포 `watiya/slab` 에 푸시함. 배포 없음.
+2026-12-24. 시험판 완성. 비공개 레포 `watiya/slab`. **https://slab.brainchild.studio 에 배포함**(Vercel 프로젝트 `slab`, 다시 올리기: `vercel deploy --prod --scope brainchild-projects`). 스튜디오 사이트에는 아직 안 올림.
 
 ## 되는 것
 
@@ -17,7 +17,7 @@
 
 ## 물어볼 것
 
-1. 배포할지, 주소(slab.brainchild.studio 제안). 이름은 12-24 Slab 으로 정함(흙판을 잘라 세우는 도자기 기법, 스튜디오 이름 결). 상표는 확인 안 함
+1. 레포 공개와 스튜디오 사이트 소개 시점. 공개 전에 MIT, OpenStreetMap, Pretendard 라이선스를 적고 `CLAUDE.md` 의 개인 폴더 줄을 뺌. 이름은 12-24 Slab 으로 정함(흙판을 잘라 세우는 도자기 기법, 스튜디오 이름 결). 상표는 확인 안 함
 2. 다음 단계: 주소 검색 또는 정해 둔 동네 늘리기
 
 ## 남은 확인
