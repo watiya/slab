@@ -181,6 +181,8 @@ if (kind == 1) {
 // 밤에는 작업대를 푸른 색지로 갈아 댄다. 노란 종이에 달빛이 닿으면 탁한 갈색이 된다
 if (kind == 7) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.50, 0.74), uLamp * 0.78);
 if (kind == 4) diffuseColor.rgb *= 1.0 + 0.28 * (1.0 - uLamp);
+// 이름을 오린 종이(cell 2)는 밤에 등불 든 한지처럼 비쳐 읽힌다
+if (kind == 9 && vK.z > 1.5) glow += vec3(1.0, 0.74, 0.44) * diffuseColor.rgb * uLamp * 0.42;
 if (kind != 7) diffuseColor.rgb *= 1.0 + gr.r * 0.075;
 else diffuseColor.rgb *= 1.0 + gr.r * 0.045;
 if (kind != 1 && kind != 7) glow += vec3(1.0, 0.56, 0.22) * diffuseColor.rgb * ground.g * uLamp * exp(-max(vWp.y, 0.0) * 0.5) * (kind == 5 ? 0.85 : 0.42) * step(-0.5, vWp.y);

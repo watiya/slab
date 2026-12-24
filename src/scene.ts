@@ -145,7 +145,7 @@ export class Stage {
     const { w, h } = this.size
     const i = this.insets
     const dir = this.camera.position.clone().sub(this.controls.target).normalize()
-    const pts = [-109, 109].flatMap((x) => [-109, 109].flatMap((z) => [-12, 0].map((y) => new THREE.Vector3(x, y, z)))).concat(this.model?.tops ?? [])
+    const pts = [-113, 113].flatMap((x) => [-113, 113].flatMap((z) => [-12, 0].map((y) => new THREE.Vector3(x, y, z)))).concat(this.model?.tops ?? [], this.model?.sign(this.tall) ?? [])
     const cam = new THREE.PerspectiveCamera(this.camera.fov, w / h, 1, 5000)
     const [sw, sh] = [w - i.left - i.right, h - i.top - i.bottom]
     let [lo, hi] = [150, 4000]

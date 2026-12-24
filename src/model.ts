@@ -4,6 +4,7 @@ import pc from 'polygon-clipping'
 import { area, bounds, contour, distance, hash, inPoly, inset, orient, unit, wings, type P, type Poly, type Ring, type Wing } from './geo'
 import { GREENS, TREES, type Season } from './light'
 import { K, uniforms } from './paper'
+import { NAME } from './name'
 import type { Town } from './towns'
 
 type Flat = number[]
@@ -110,6 +111,45 @@ function gable(m: Paper, g: Wing, y: number, rise: number, out: number, col: V, 
   }
 }
 
+/** 종이 한 장에서 오려 세운 이름. 발을 뒤로 접어 큰 색지에 붙이고 글자는 조금 뒤로 눕힌다. tall 은 대문자 높이 */
+function sign(y: number, az: number, tall: number) {
+  const m = new Paper()
+  const col = rgb('#fffaf0')
+  const side = Math.round(az / 90) * 90
+  const [sin, cos] = [Math.sin((side * Math.PI) / 180), Math.cos((side * Math.PI) / 180)]
+  const s = tall / 100
+  const strip = 10
+  const end = Math.max(...NAME.at(-1)!.map((r) => Math.max(...r.filter((_, i) => i % 2 === 0))))
+  // 카메라에 가까운 모서리 쪽으로 붙인다
+  const from = az > side ? -110.5 : 110.5 - end * s
+  const lean = 0.15
+  const [up, back] = [Math.cos(lean), Math.sin(lean)]
+  const foot = 113.2 // 색지 끝(114) 바로 안쪽. 글자가 받침 옆면에 겹치지 않고 색지 위에서 읽힌다
+  /** 가로, 판을 따라 오른 길이, 판 앞뒤 두께 */
+  const at = (u: number, v: number, t: number): V => {
+    const [a, d, h] = [from + u * s, foot - v * s * back + t * up, y + v * s * up + t * back + 0.02]
+    return [-cos * a + sin * d, h, -sin * a - cos * d]
+  }
+  const T = 0.55
+  const look = (u: number): Look => ({ k: K.plain, cell: 2, base: [at(u, 0, 0)[0], y, at(u, 0, 0)[2], 0.8] })
+  const plate = (p: number[][]) => {
+    const poly = orient(p.map((f) => { const r: Ring = []; for (let i = 0; i < f.length; i += 2) r.push([f[i], f[i + 1] + strip]); return r }))
+    const all = poly.flat()
+    const v = poly.map((r) => r.map(([a, b]) => new THREE.Vector2(a, b)))
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v[0], v.slice(1))) {
+      const q = [a, b, c].map((i) => all[i])
+      m.tri(at(...q[0], T), at(...q[1], T), at(...q[2], T), col, look(q[0][0]))
+      m.tri(at(...q[2], 0), at(...q[1], 0), at(...q[0], 0), col, look(q[0][0]))
+    }
+    for (const r of poly) r.forEach((a, i) => { const b = r[(i + 1) % r.length]; m.quad(at(...a, 0), at(...b, 0), at(...b, T), at(...a, T), paler(col, 0.3), look(a[0])) })
+  }
+  NAME.forEach(plate)
+  plate([[-6, -strip, end + 6, -strip, end + 6, 3, -6, 3]])
+  const flat = (u: number, d: number, h: number): V => { const p = at(u, 0, 0); return [p[0] + sin * d, y + h, p[2] - cos * d] }
+  m.quad(flat(-6, 0, 0.1), flat(end + 6, 0, 0.1), flat(end + 6, -1.6, 0.1), flat(-6, -1.6, 0.1), col, { k: K.plain, cell: 2 })
+  return { m, front: [-6, end + 6].map((u) => new THREE.Vector3(...flat(u, 0, 0))) }
+}
+
 /** 접은 종이배 */
 function boat(m: Paper, x: number, z: number, y: number, a: number, s: number, col: V) {
   const l: Look = { k: K.plain, base: [x, y, z, 0.7] }
@@ -146,7 +186,7 @@ function pleated(profile: P[], n: number, dent: number, trunk: number) {
   return m.geometry()
 }
 
-export type Model = { group: THREE.Group; tops: THREE.Vector3[]; season(s: Season): void; dispose(): void; tris: number }
+export type Model = { group: THREE.Group; tops: THREE.Vector3[]; sign(tall: boolean): THREE.Vector3[]; season(s: Season): void; dispose(): void; tris: number }
 
 export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Material): Model {
   const S = 100 / raw.half
@@ -233,7 +273,7 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
 
   // 맨 아래 큰 색지. 모서리 하나를 접어 둔다
   {
-    const [B, c] = [110, 16]
+    const [B, c] = [114, 16]
     const col = rgb(town.mount)
     // 첫 각도에서 오른쪽에 보이는 모서리
     const a = ((town.view.az - 90) * Math.PI) / 180
@@ -447,13 +487,16 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
   const desk = new Paper()
   const D = 6000
   desk.quad([-D, deskY, D], [D, deskY, D], [D, deskY, -D], [-D, deskY, -D], rgb(town.desk), { k: K.desk })
+  // 서비스 이름. 첫 각도에서 가장 앞에 오는 모서리 옆에, 넓은 화면용과 세로 화면용을 따로 세운다
+  const signs = [sign(deskY + 0.55, town.view.az, 10), sign(deskY + 0.55, town.tall.az, 12.5)].map((s) => ({ mesh: new THREE.Mesh(s.m.geometry(), mat), front: s.front }))
   const table = new THREE.Mesh(desk.geometry(), mat)
   table.receiveShadow = true
-  for (const x of [body, ...meshes]) { x.castShadow = x.receiveShadow = true; x.customDepthMaterial = depth; x.frustumCulled = false }
-  group.add(table, body, ...meshes)
+  for (const x of [body, ...meshes, ...signs.map((s) => s.mesh)]) { x.castShadow = x.receiveShadow = true; x.customDepthMaterial = depth; x.frustumCulled = false }
+  group.add(table, body, ...meshes, ...signs.map((s) => s.mesh))
 
   return {
     group, tops,
+    sign(tall) { signs.forEach((s, i) => { s.mesh.visible = !!i === tall }); return signs[+tall].front },
     tris: m.idx.length / 3 + meshes.reduce((a, x) => a + (x.geometry.index!.count / 3) * x.count, 0),
     season(s) {
       uniforms.uGround.value = ground
@@ -465,7 +508,7 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
         if (im.instanceColor) im.instanceColor.needsUpdate = true
       })
     },
-    dispose() { for (const x of [table, body, ...meshes]) { x.geometry.dispose(); if (x instanceof THREE.InstancedMesh) x.dispose() } ground.dispose() },
+    dispose() { for (const x of [table, body, ...meshes, ...signs.map((s) => s.mesh)]) { x.geometry.dispose(); if (x instanceof THREE.InstancedMesh) x.dispose() } ground.dispose() },
   }
 }
 
