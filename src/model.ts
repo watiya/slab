@@ -255,7 +255,7 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
     return p.map((r) => r.map(([x, y]): P => [(x - y * a) * s + dx, (y + x * a) * s + dy]))
   }
   const landCol = rgb(town.land)
-  const dry = water.length ? (pc.difference([box], ...(water as [number, number][][][])) as unknown as Poly[]) : [[box]]
+  const dry = water.length ? (pc.difference([box], ...(water as [number, number][][][])) as unknown as Poly[]) : [[[...box, box[0]]]]
   for (const p of dry) { const q = p.map((r) => r.slice(0, -1)); m.sheet(q.map((r, i) => (r.length < 3 ? p[i] : r)), 0, T, landCol, { k: K.land }) }
   let y = -T
   const steps = [2.2, 6.5, 14, 26].map((d) => d * Math.min(1, far / 34))
