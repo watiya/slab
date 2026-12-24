@@ -1,4 +1,4 @@
-# paper-town (종이 동네, 임시 이름)
+# Slab (레포 paper-town, 옛 임시 이름 종이 동네)
 
 상위 규칙은 `~/Works_jiyu/CLAUDE.md` 를 따른다.
 

@@ -161,7 +161,7 @@ async function savePicture() {
     const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'))
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `종이동네-${town.name}-${SEASONS[season].name}-${partOfDay(hour)}.png`
+    a.download = `Slab-${town.name}-${SEASONS[season].name}-${partOfDay(hour)}.png`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
     $('say').textContent = `${town.name} 그림을 저장했어요.`
