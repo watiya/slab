@@ -313,6 +313,8 @@ main:has(:is(#papers, #keep):popover-open) .hint, .filming .hint { visibility: h
 .walking:not(.filming) .stroll { display: flex; }
 .stroll button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 88px; min-height: 44px; padding: 0 16px 0 12px; font-size: 14.5px; font-weight: 560; white-space: nowrap; border-radius: 22px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .stroll svg { width: 20px; pointer-events: none; }
+.halt, .roaming .go { display: none; }
+.roaming .halt { display: inline; }
 #walk-end { margin-left: 8px; }
 .walking :is(#home, .hint) { visibility: hidden; }
 .walking .toast { bottom: calc(var(--bench) + 82px); }

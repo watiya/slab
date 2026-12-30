@@ -6,7 +6,7 @@ import type { Model, Spot } from './model'
 import { paperDepth, paperMaterial, uniforms } from './paper'
 import { pennant, type Pennant } from './pennant'
 import type { Town } from './towns'
-import { enter, EYE, look, step, type Eye } from './walk'
+import { amble, drift, enter, EYE, look, step, type Eye } from './walk'
 
 export type Box = { left: number; top: number; right: number; bottom: number }
 export type Insets = { top: number; right: number; bottom: number; left: number }
@@ -349,6 +349,7 @@ export class Stage {
     this.controls.enabled = false
     this.camera.fov = 58
     this.camera.near = 0.25
+    this.mood = drift()
     this.stand(e)
     return true
   }
@@ -356,6 +357,11 @@ export class Stage {
   stroll(forward: number, yaw = 0, pitch = 0) {
     if (this.eye && this.model) this.stand(step(this.model.ground(), look(this.eye, yaw * RAD, pitch * RAD), forward))
   }
+  /** 저절로 걷기. dt 초 만큼 */
+  amble(dt: number, speed: number, steer: boolean) {
+    if (this.eye && this.model) this.stand(amble(this.model.ground(), this.eye, this.mood, dt, speed, steer))
+  }
+  private mood = drift()
   private stand(e: Eye) {
     this.eye = e
     uniforms.uEye.value.set(e.x, -e.z, 1)

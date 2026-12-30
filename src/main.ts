@@ -625,42 +625,71 @@ $('walk').addEventListener('click', () => {
   unroll(false)
   watchText()
   layout()
-  say(coarse ? '끌어서 둘러보고, 앞으로를 길게 눌러 걸어요.' : '끌어서 둘러보고, 휠이나 화살표 키로 걸어요.')
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  roam(!still)
+  say(still ? '끌어서 둘러보고, 「앞으로」를 눌러 걸어요.' : coarse ? '저절로 걸어요. 끌어서 가는 쪽을 바꿔요.' : '저절로 걸어요. 끌어서 돌리고, 휠이나 화살표 키로도 걸어요.')
   canvas.focus()
 })
-function endWalk() { if (!stage?.walking || isBusy()) return; stage.leave(); watchText(); layout(); canvas.focus() }
+function endWalk() { if (!stage?.walking || isBusy()) return; roam(false); stage.leave(); watchText(); layout(); canvas.focus() }
 $('walk-end').addEventListener('click', endWalk)
+/** 1초에 걷는 모형 길이. 저절로 걸을 때는 구경하기 좋게 느리다 */
+const WALK = 7
+const AMBLE = 3.2
+const ahead = document.querySelector<HTMLElement>('#stroll [data-step="1"]')!
+let roaming = 0
+/** 저절로 걷기. 담는 동안에는 서서 기다린다 */
+function roam(on: boolean) {
+  cancelAnimationFrame(roaming); roaming = 0
+  document.body.classList.toggle('roaming', on)
+  ahead.querySelector('span')!.textContent = on ? '멈춤' : '앞으로'
+  if (!on) return
+  let last = 0
+  const go = (now: number) => {
+    if (!stage?.walking) { roam(false); return }
+    if (last && !isBusy() && !filming) stage.amble(Math.min(0.1, (now - last) / 1000), AMBLE, !gaze)
+    last = now
+    roaming = requestAnimationFrame(go)
+  }
+  roaming = requestAnimationFrame(go)
+}
 for (const b of document.querySelectorAll<HTMLElement>('#stroll [data-step]')) {
   const way = Number(b.dataset.step)
   let raf = 0
+  let since = 0
+  let was = false
   const stop = () => { cancelAnimationFrame(raf); raf = 0 }
   b.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || raf) return
     b.setPointerCapture(e.pointerId)
-    let last = e.timeStamp
+    was = !!roaming
+    roam(false)
+    since = performance.now()
+    let last = since
     const go = (now: number) => {
       if (!stage?.walking) { stop(); return }
-      stage.stroll(way * WALK * Math.min(0.1, Math.max(0, now - last) / 1000)); last = now
+      if (!was) stage.stroll(way * WALK * Math.min(0.1, Math.max(0, now - last) / 1000))
+      last = now
       raf = requestAnimationFrame(go)
     }
     raf = requestAnimationFrame(go)
   })
+  // 짧게 누른 「앞으로」는 저절로 걷기, 길게 누르면 누르는 동안만
+  b.addEventListener('pointerup', () => { if (raf && way > 0 && !was && performance.now() - since < 300) roam(true) })
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, stop)
   // 키보드와 보조 기기로 눌렀을 때
-  b.addEventListener('click', (e) => { if (e.detail === 0) stage?.stroll(way * 2) })
+  b.addEventListener('click', (e) => { if (e.detail !== 0) return; const on = !!roaming; roam(way > 0 && !on); if (way < 0) stage?.stroll(-2) })
 }
-/** 1초에 걷는 모형 길이 */
-const WALK = 7
-// 걷는 동안에는 끌어서 고개를 돌린다
+// 걷는 동안에는 끌어서 고개를 돌린다. 다른 손가락이 「앞으로」를 누르고 있어도 된다
 let gaze: { id: number; x: number; y: number } | null = null
-canvas.addEventListener('pointerdown', (e) => { if (stage?.walking && e.isPrimary) { gaze = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId) } })
+canvas.addEventListener('pointerdown', (e) => { if (stage?.walking && !gaze && e.button === 0) { gaze = { id: e.pointerId, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId) } })
 canvas.addEventListener('pointermove', (e) => {
   if (!gaze || gaze.id !== e.pointerId || !stage?.walking) return
-  const k = 58 / innerHeight
-  stage.stroll(0, (e.clientX - gaze.x) * k, (e.clientY - gaze.y) * k)
+  // 폰은 폭이 좁아 그림을 잡아끄는 만큼만 돌면 한참 끌어야 한다. 한 번 쓸면 반 바퀴쯤 돈다
+  const [kx, ky] = e.pointerType === 'touch' ? [200 / Math.min(innerWidth, 520), 90 / innerHeight] : [58 / innerHeight, 58 / innerHeight]
+  stage.stroll(0, (e.clientX - gaze.x) * kx, (e.clientY - gaze.y) * ky)
   gaze.x = e.clientX; gaze.y = e.clientY
 })
-for (const k of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(k, () => { gaze = null })
+for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(k, (e) => { if (gaze?.id === e.pointerId) gaze = null })
 canvas.addEventListener('wheel', (e) => { if (stage?.walking) { e.preventDefault(); stage.stroll(Math.max(-2, Math.min(2, -e.deltaY * 0.012))) } }, { passive: false })
 
 let down: { x: number; y: number; t: number; id: number } | null = null

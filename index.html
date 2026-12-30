@@ -65,7 +65,7 @@ if (!history.state || !history.state.slab) {
   </section>
 
   <div class="stroll" id="stroll" role="group" aria-label="골목 걷기">
-    <button type="button" data-step="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.500v-15m-6 6 6-6 6 6"/></svg>앞으로</button>
+    <button type="button" data-step="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M12 19.500v-15m-6 6 6-6 6 6"/><path class="halt" d="M8.500 5.500v13m7-13v13"/></svg><span>앞으로</span></button>
     <button type="button" data-step="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.500v15m-6-6 6 6 6-6"/></svg>뒤로</button>
     <button type="button" id="walk-end"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.500h5.500v15H14"/><path d="M14.500 12h-10m4-4-4 4 4 4"/></svg>모형으로 나가기</button>
   </div>
