@@ -1,7 +1,7 @@
-// 동네 찾기: 이름, 묶음 이름, 소개 글, 초성으로 거르고 가까운 차례로 세운다. 화면은 main.ts 가 맡는다
+// 동네 찾기: 이름, 묶음과 나라 이름, 소개 글, 초성으로 거르고 가까운 차례로 세운다. 화면은 main.ts 가 맡는다
 import { firstSentence } from './quiz'
 
-export type Findable = { name: string; region: string; line: string }
+export type Findable = { name: string; region: string; line: string; nation?: string }
 
 const CHO = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ']
 const JUNG = 'ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ'.split(' ')
@@ -25,15 +25,15 @@ const about = (line: string) => plain(firstSentence(line)).replace(/동네예요
 
 /** 작을수록 가깝다. 맞지 않으면 Infinity */
 function rank(t: Findable, q: string) {
-  const [name, region] = [plain(t.name), plain(t.region)]
+  const [name, region, nation] = [plain(t.name), plain(t.region), plain(t.nation ?? '')]
   if (/^[ㄱ-ㅎ]+$/.test(q)) {
     const [k, n] = [keys(q), initials(name)]
-    return n.startsWith(k) ? 0 : n.includes(k) ? 2 : initials(region).includes(k) ? 3 : Infinity
+    return n.startsWith(k) ? 0 : n.includes(k) ? 2 : initials(region).includes(k) || initials(nation).includes(k) ? 3 : Infinity
   }
   if (name.startsWith(q)) return 0
   if (keys(name).startsWith(keys(q))) return 1
   if (name.includes(q)) return 2
-  if (region.includes(q)) return 3
+  if (region.includes(q) || nation.includes(q)) return 3
   return about(t.line).includes(q) ? 4 : Infinity
 }
 
@@ -45,5 +45,5 @@ export function find<T extends Findable>(towns: readonly T[], text: string): T[]
   const words = text.trim().split(/\s+/).map(plain)
   const ranked = (score: (t: T) => number) => towns.map((t) => ({ t, k: score(t) })).filter((x) => x.k < Infinity).sort((a, b) => a.k - b.k).map((x) => x.t)
   const hits = ranked((t) => Math.min(rank(t, q), Math.max(...words.map((w) => rank(t, w)))))
-  return hits.length ? hits : ranked((t) => ([t.name, t.region].some((s) => onTheWay(plain(s), q)) || onTheWay(about(t.line), q) ? 0 : Infinity))
+  return hits.length ? hits : ranked((t) => ([t.name, t.region, t.nation ?? ''].some((s) => onTheWay(plain(s), q)) || onTheWay(about(t.line), q) ? 0 : Infinity))
 }

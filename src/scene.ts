@@ -175,7 +175,11 @@ export class Stage {
     if (!hit || Math.max(Math.abs(hit.point.x), Math.abs(hit.point.z)) > 100) return null
     const spot = m.spot(hit.faceIndex!)
     if (!spot && hit.point.y < -0.05) return null
-    const [x, y] = [Math.round(hit.point.x * m.unit), Math.round(-hit.point.z * m.unit)]
+    // 벽을 누르면 벽 안쪽으로 조금 들어간 자리를 준다. 벽 선 위의 점은 옆의 낮은 건물이나 길로 읽힌다
+    const n = hit.face!.normal
+    const into = n.dot(ray.ray.direction) > 0 ? 1 : -1
+    const seat = (d: number) => [Math.round(hit.point.x * m.unit + n.x * into * d), Math.round(-hit.point.z * m.unit - n.z * into * d)]
+    const [x, y] = (spot && [2, 1, 3].map(seat).find(([a, b]) => m.roof(a / m.unit, b / m.unit) >= hit.point.y - 0.05)) || seat(0)
     return { x, y, at: hit.point, spot, flag: -1 }
   }
   /** 고양이가 폴짝 뛴다. 움직임을 줄인 기기에서는 가만히 있는다 */
@@ -537,20 +541,28 @@ export class Stage {
     cam.setViewOffset(w, h, x, y, w, cropH)
     const [tmp, sum] = [target(0), target(0)]
     const out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false })
+    // 그래픽 문맥을 잃으면 오류 없이 빈 화소만 돌아온다. 빈 그림을 저장하지 않게 여기서 그만둔다
+    let lost = false
+    const onLost = () => { lost = true }
+    const check = () => { if (lost || this.renderer.getContext().isContextLost()) throw new Error('context') }
+    this.canvas.addEventListener('webglcontextlost', onLost)
     tmp.setSize(W, H); sum.setSize(W, H)
     try {
       const n = 48
       for (let i = 0; i < n; i++) {
         this.sample(i, cam, tmp, sum)
         if (i % 3 === 2) await new Promise((ok) => setTimeout(ok))
+        check()
       }
       this.compose(sum, sum, 1, out)
       const raw = new Uint8Array(W * H * 4)
       this.renderer.readRenderTargetPixels(out, 0, 0, W, H, raw)
+      check()
       const pixels = new Uint8ClampedArray(W * H * 4)
       for (let j = 0; j < H; j++) pixels.set(raw.subarray((H - 1 - j) * W * 4, (H - j) * W * 4), j * W * 4)
       return { pixels, w: W, h: H, scale, covers: (r: Box) => this.covers(r, cam, w, cropH) }
     } finally {
+      this.canvas.removeEventListener('webglcontextlost', onLost)
       for (const t of [tmp, sum, out]) t.dispose()
       this.busy = false
       this.touch()

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { area, contour, distance, inset, inside, wings, type Ring, hull } from './geo'
+import { area, contour, distance, inset, inside, toEdge, wings, type Ring, hull } from './geo'
 
 const L: Ring = [[0, 0], [10, 0], [10, 3], [3, 3], [3, 10], [0, 10]]
 
@@ -38,4 +38,11 @@ it('안마당이 있는 집은 마당을 비우고 네 채로 나눈다', () => 
   expect(parts).toHaveLength(4)
   for (const g of parts) expect(inside(g.c[0], g.c[1], yard)).toBe(false)
   expect(wings(out, [[[1, 1], [1.5, 1], [1.5, 1.5], [1, 1.5]]])).toHaveLength(1)
+})
+
+it('둘레까지의 거리는 안팎을 가리지 않고 가장 가까운 변까지 잰다', () => {
+  const r: Ring = [[0, 0], [10, 0], [10, 4], [0, 4]]
+  expect(toEdge(5, 4.5, r)).toBeCloseTo(0.5)
+  expect(toEdge(5, 3, r)).toBeCloseTo(1)
+  expect(toEdge(13, 8, r)).toBeCloseTo(5)
 })

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import pc from 'polygon-clipping'
 import { cars, place, routes } from './cars'
 import { coat, COATS, folk, head, SKINS, umbrella } from './folk'
-import { area, bounds, contour, distance, hash, hull, inPoly, inset, orient, unit, wings, type P, type Poly, type Ring, type Wing } from './geo'
+import { area, bounds, contour, distance, hash, hull, inPoly, inset, orient, toEdge, unit, wings, type P, type Poly, type Ring, type Wing } from './geo'
 import { fireworks } from './fire'
 import type { Solid } from './net'
 import { flutter } from './flutter'
@@ -833,6 +833,9 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
     roof(x, z) {
       let h = 0.6
       for (const b of [...buildings, ...mounds]) if (b.h > h && inPoly(x, z, b.p)) h = b.h
+      if (h > 0.6) return h
+      // 벽을 눌러 꽂은 깃발은 자리를 1m 로 반올림하면서 벽 밖으로 살짝 나가 있다. 땅에 묻히지 않게 그 건물 지붕에 세운다
+      for (const b of buildings) if (b.h > h && toEdge(x, z, b.p[0]) < 1.6 * S) h = b.h
       return h
     },
     ground: () => (floor ??= footing(water, raw.walls.map(ring), roads, [...buildings, ...mounds].map((b) => b.p), trees)),

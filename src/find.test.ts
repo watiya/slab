@@ -40,3 +40,14 @@ it('어느 소개에나 있는 말로는 걸리지 않고, 없는 말은 빈 목
   expect(names('없는동네')).toEqual([])
   expect(names('.*(')).toEqual([])
 })
+
+it('나라 이름으로 찾는다. 달리 부르는 이름, 초성, 치는 도중도 된다', () => {
+  for (const t of TOWNS) expect(!!t.nation, t.name).toBe(t.region === '다른 나라')
+  const japan = TOWNS.filter((t) => t.nation === '일본').map((t) => t.name)
+  expect(names('일본').slice(0, japan.length).sort()).toEqual([...japan].sort())
+  expect(names('일보')).toEqual(expect.arrayContaining(japan))
+  expect(names('ㅇㅂ')).toEqual(expect.arrayContaining(japan))
+  expect(names('일본 성')).toContain('오사카성')
+  expect(names('터키')).toEqual(names('튀르키예'))
+  expect(names('프랑스')).toContain('파리')
+})

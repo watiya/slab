@@ -148,6 +148,8 @@ fieldset input:focus-visible + span { outline: 3px solid var(--go); outline-offs
 .save:active { transform: scale(.97); }
 .save:focus-visible { box-shadow: inset 0 0 0 3px #fff; outline: 3px solid var(--go); outline-offset: 2px; clip-path: none; }
 .save:focus-visible::after { display: none; }
+.save:disabled { color: #5d6470; background: #dfe2e6; cursor: default; transform: none; }
+.save:disabled::after { background: linear-gradient(45deg, #c3c8cf 50%, transparent 50%); }
 .save[aria-busy=true] { background: var(--go-down); cursor: progress; }
 /* 「영상 담는 중」이 같은 폭에 들어가게 그림을 뺀다 */
 .save[aria-busy=true] svg { display: none; }

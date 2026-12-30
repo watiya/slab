@@ -60,8 +60,10 @@ async function openTown(town: Town, keep = true) {
   paintText()
   fail.hidden = true
   const slow = setTimeout(() => { wait.hidden = false }, 250)
+  let got = false
   try {
     const raw = await data(town.id)
+    got = true
     // 고쳐 쓴 링크가 판 밖에 꽂은 깃발
     if (town.id === sent.town) sent.flags = sent.flags?.filter((f) => Math.max(Math.abs(f.x), Math.abs(f.y)) <= raw.half)
     if (my !== ask || !stage) return
@@ -77,12 +79,14 @@ async function openTown(town: Town, keep = true) {
     clearHead()
     save.disabled = false
     if (keep && !quiz) markSeen(town)
-  } catch {
+  } catch (e) {
     if (my !== ask) return
+    console.error(e)
     stage?.setModel(null, town, state.season, false)
     shown = null
     save.disabled = true
-    showFail(quiz ? '모형을 받지 못했어요' : `${town.name} 자료를 받지 못했어요`, '인터넷 연결을 확인하고 다시 받아 주세요.', true)
+    if (got) showFail(quiz ? '모형을 만들지 못했어요' : `${town.name} 모형을 만들지 못했어요`, '화면을 새로 고치거나 다른 동네를 골라 주세요.', false)
+    else showFail(quiz ? '모형을 받지 못했어요' : `${town.name} 자료를 받지 못했어요`, '인터넷 연결을 확인하고 다시 받아 주세요.', true)
   } finally {
     clearTimeout(slow)
     if (my === ask) { wait.hidden = true; canvas.classList.toggle('swap', !shown); paintPicks() }
@@ -272,9 +276,11 @@ const SIZES = {
 async function savePicture(kind: keyof typeof SIZES) {
   if (!stage || shown !== state.town || isBusy()) return
   stage.stop()
+  closeCard()
   busy(true, '저장 중')
-  // 빛을 여러 번 나눠 쌓는 동안 동네나 계절이 바뀌면 두 장면이 겹친다
-  bench.inert = true
+  // 빛을 여러 번 나눠 쌓는 동안 동네나 계절이 바뀌거나 골목에서 나가면 두 장면이 겹친다
+  const still = [bench, canvas, $('home'), $('stroll')]
+  for (const x of still) x.inert = true
   const { town, hour, season } = state
   const s = SIZES[kind]
   try {
@@ -292,7 +298,7 @@ async function savePicture(kind: keyof typeof SIZES) {
     say('그림을 저장하지 못했어요. 다시 눌러 주세요.')
   } finally {
     busy(false)
-    bench.inert = false
+    for (const x of still) x.inert = false
     if (document.activeElement === document.body) save.focus({ preventScroll: true })
   }
 }
@@ -461,7 +467,7 @@ $('walk').addEventListener('click', () => {
   say(coarse ? '끌어서 둘러보고, 앞으로를 길게 눌러 걸어요.' : '끌어서 둘러보고, 휠이나 화살표 키로 걸어요.')
   canvas.focus()
 })
-function endWalk() { if (!stage?.walking) return; stage.leave(); watchText(); layout(); canvas.focus() }
+function endWalk() { if (!stage?.walking || isBusy()) return; stage.leave(); watchText(); layout(); canvas.focus() }
 $('walk-end').addEventListener('click', endWalk)
 for (const b of document.querySelectorAll<HTMLElement>('#stroll [data-step]')) {
   const way = Number(b.dataset.step)

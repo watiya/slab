@@ -26,6 +26,14 @@ export const inside = (x: number, y: number, r: Ring) => {
 }
 export const inPoly = (x: number, y: number, p: Poly) => inside(x, y, p[0]) && !p.slice(1).some((h) => inside(x, y, h))
 
+/** 점에서 둘레까지의 가장 가까운 거리 */
+export const toEdge = (x: number, y: number, r: Ring) => Math.min(...r.map(([ax, ay], i) => {
+  const [bx, by] = r[(i + 1) % r.length]
+  const [dx, dy] = [bx - ax, by - ay]
+  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(x - ax - dx * t, y - ay - dy * t)
+}))
+
 export const bounds = (r: Ring) => {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
   for (const [x, y] of r) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
