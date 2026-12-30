@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { find } from './find'
+import { find, near } from './find'
 import { TOWNS } from './towns'
 
 const names = (q: string) => find(TOWNS, q).map((t) => t.name)
@@ -50,4 +50,20 @@ it('나라 이름으로 찾는다. 달리 부르는 이름, 초성, 치는 도�
   expect(names('일본 성')).toContain('오사카성')
   expect(names('터키')).toEqual(names('튀르키예'))
   expect(names('프랑스')).toContain('파리')
+})
+
+it('대륙 이름으로도 찾는다. 일본은 아시아에도 든다', () => {
+  expect(names('유럽')).toContain('프라하')
+  expect(names('아시아')).toEqual(expect.arrayContaining(['교토', '홍콩']))
+  expect(names('유러').length).toBeGreaterThan(0)
+})
+
+it('맞는 동네가 없으면 비슷한 이름이나, 낱말 하나만 맞는 동네를 건넨다', () => {
+  const close = (q: string) => near(TOWNS, q)?.towns.map((t) => t.name)
+  for (const [q, name] of [['베네치야', '베네치아'], ['암스텔담', '암스테르담'], ['제주도', '제주'], ['바르셀로냐', '바르셀로나'], ['tokyo', '도쿄역']]) {
+    expect(names(q), q).toEqual([])
+    expect(close(q)?.[0], q).toBe(name)
+  }
+  expect(near(TOWNS, '일본 오키나와')).toMatchObject({ word: '일본' })
+  for (const q of ['오키나와', '평양', 'ㅋㅋㅋ', '.*(']) expect(near(TOWNS, q), q).toBeNull()
 })

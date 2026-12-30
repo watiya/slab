@@ -52,7 +52,7 @@ export type Raw = {
 }
 
 /** 누른 자리에 있는 건물. height 는 자료에 높이가 있을 때만(m) */
-export type Spot = { name: string; height: number; solid: Solid }
+export type Spot = { /** 자료에서 몇 번째 건물인지 */ no: number; name: string; height: number; solid: Solid }
 
 const N = 512 // 바닥 그늘과 자리 지도의 칸 수
 const PAD = 110 // 바닥 지도가 덮는 반쪽 길이
@@ -828,7 +828,7 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
       // 조각으로 나뉜 건물은 조각마다 이름이 다르게 적히기도 해서, 이름이 없으면 같은 자리의 다른 조각에서 찾는다
       const [cx, cz] = middle(b.p[0])
       const kin = b.name ? b : buildings.find((q) => q.name && inPoly(cx, cz, q.p))
-      return { name: kin?.name ?? '', height: Math.max(b.real, kin?.real ?? 0), solid: solidOf(b) }
+      return { no: b.id - seedBase, name: kin?.name ?? '', height: Math.max(b.real, kin?.real ?? 0), solid: solidOf(b) }
     },
     roof(x, z) {
       let h = 0.6

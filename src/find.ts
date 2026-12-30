@@ -1,7 +1,8 @@
 // 동네 찾기: 이름, 묶음과 나라 이름, 소개 글, 초성으로 거르고 가까운 차례로 세운다. 화면은 main.ts 가 맡는다
+import { areaOf } from './groups'
 import { firstSentence } from './quiz'
 
-export type Findable = { name: string; region: string; line: string; nation?: string }
+export type Findable = { id?: string; name: string; region: string; line: string; nation?: string }
 
 const CHO = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ']
 const JUNG = 'ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ'.split(' ')
@@ -33,7 +34,7 @@ function rank(t: Findable, q: string) {
   if (name.startsWith(q)) return 0
   if (keys(name).startsWith(keys(q))) return 1
   if (name.includes(q)) return 2
-  if (region.includes(q) || nation.includes(q)) return 3
+  if (region.includes(q) || nation.includes(q) || plain(areaOf(t)).includes(q)) return 3
   return about(t.line).includes(q) ? 4 : Infinity
 }
 
@@ -45,5 +46,40 @@ export function find<T extends Findable>(towns: readonly T[], text: string): T[]
   const words = text.trim().split(/\s+/).map(plain)
   const ranked = (score: (t: T) => number) => towns.map((t) => ({ t, k: score(t) })).filter((x) => x.k < Infinity).sort((a, b) => a.k - b.k).map((x) => x.t)
   const hits = ranked((t) => Math.min(rank(t, q), Math.max(...words.map((w) => rank(t, w)))))
-  return hits.length ? hits : ranked((t) => ([t.name, t.region, t.nation ?? ''].some((s) => onTheWay(plain(s), q)) || onTheWay(about(t.line), q) ? 0 : Infinity))
+  return hits.length ? hits : ranked((t) => ([t.name, t.region, t.nation ?? '', areaOf(t)].some((s) => onTheWay(plain(s), q)) || onTheWay(about(t.line), q) ? 0 : Infinity))
+}
+
+/** 고쳐 쳐야 하는 글자 수 */
+function typos(a: string, b: string) {
+  let row = [...b].map((_, i) => i + 1)
+  row.unshift(0)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]
+}
+
+/** 맞는 동네가 없을 때 건넬 동네. 띄어 쓴 낱말 하나만 맞으면 그 낱말로(word), 아니면 이름이 비슷한 차례로. 없으면 null */
+export function near<T extends Findable>(towns: readonly T[], text: string): { word?: string; towns: T[] } | null {
+  const q = plain(text)
+  const words = text.trim().split(/\s+/)
+  if (words.length > 1) for (const word of words) {
+    if (plain(word).length < 2) continue
+    const hits = find(towns, word).filter((t) => rank(t, plain(word)) <= 3)
+    if (hits.length) return { word, towns: hits }
+  }
+  if (q.length < 2 || /^[ㄱ-ㅎ]+$/.test(q)) return null
+  const score = (s: string) => {
+    const n = plain(s)
+    if (n.length < 2) return Infinity
+    // 「제주도」 안에 「제주」가 있으면 그 동네
+    if (q.includes(n)) return 0
+    const [a, b] = [keys(q), keys(n)]
+    return typos(a, b) / Math.max(a.length, b.length)
+  }
+  const close = towns.map((t) => ({ t, k: Math.min(...[t.name, ...t.name.split(' '), ...(t.nation ?? '').split(' '), t.id ?? ''].map(score)) }))
+    .filter((x) => x.k <= .3).sort((a, b) => a.k - b.k)
+  return close.length ? { towns: close.map((x) => x.t) } : null
 }

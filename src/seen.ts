@@ -25,8 +25,8 @@ export function saveSeen(store: Store, seen: Seen, key = KEY) {
   try { store.setItem(key, JSON.stringify(seen)); return true } catch { return false }
 }
 
-/** 「76곳 가운데 12곳 봤어요」. 다 봤으면 다르게 말한다 */
-export const seenText = (count: number, all: number) => (count >= all ? `${all}곳을 모두 봤어요` : `${all}곳 가운데 ${count}곳 봤어요`)
+/** 「12곳 봤어요」. 모두 몇 곳인지는 바로 위 제목에 있다 */
+export const seenText = (count: number, all: number) => (count >= all ? '모두 봤어요' : `${count}곳 봤어요`)
 
 /** 아직 못 본 동네 하나. 다 봤으면 지금 것만 빼고 아무 데나 */
 export function nextUnseen<T extends string>(ids: readonly T[], seen: Seen, now: T, rand: () => number = Math.random): T {

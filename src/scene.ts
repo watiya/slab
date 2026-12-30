@@ -188,6 +188,8 @@ export class Stage {
     this.leapFrom = performance.now()
     this.touch()
   }
+  /** 그 자리 건물의 지붕 높이(모형 단위) */
+  roof(x: number, z: number) { return this.model?.roof(x, z) ?? 0 }
   /** 모형의 한 점이 화면 어디에 있는지(px) */
   project(p: THREE.Vector3) {
     this.camera.updateMatrixWorld()

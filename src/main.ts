@@ -1,17 +1,20 @@
 import * as THREE from 'three'
 import './style.css'
-import { find } from './find'
+import { called } from './called'
+import { find, near } from './find'
 import { clock, HOURS, lightAt, nowIn, partOfDay, type Season } from './light'
 import { clean, FLAG_KEY, FLAGS, fromUrl, loadFlags, merge, saveFlags, toPath, type Flag } from './link'
 import { build, type Raw } from './model'
 import { HOME, SITE, titleOf } from './page'
 import { draw, net, PAGE, pdf } from './net'
-import { drawQuiz, firstSentence, ROUNDS, scoreText, type Question } from './quiz'
+import { alike } from './alike'
+import { askLine, drawQuiz, firstSentence, ROUNDS, scoreText, topic, type Question } from './quiz'
 import { CATS } from './cat'
 import { loadSeen, nextUnseen, saveSeen, seenText, stamp } from './seen'
 import { Stage, type Box, type Sign, type Tap } from './scene'
 import { setTone, toned, TONES, type Tone } from './tones'
-import { REGIONS, TOWNS, type Town, type TownId } from './towns'
+import { countIn, GROUPS, groupOf, nationOf, ORDER, SCOPES, townsIn, type Group, type Scope } from './groups'
+import { TOWNS, type Town, type TownId } from './towns'
 import { FONT as FLAG_FONT } from './pennant'
 import { record, videoType } from './video'
 
@@ -45,7 +48,7 @@ let quiz: Quiz | null = null
 /** 아직 답을 고르지 않아 이름을 가려야 하는지 */
 const asking = () => !!quiz && quiz.at < ROUNDS && quiz.picks.length <= quiz.at
 
-/** 돌려 보기. at 은 마지막으로 받아 본 동네, n 은 지나온 장면 수, busy 는 다음 동네를 받는 중 */
+/** 틀어 두기. at 은 마지막으로 받아 본 동네, n 은 지나온 장면 수, busy 는 다음 동네를 받는 중 */
 type Tour = { at: Town; n: number; from: number; busy: boolean; timer?: ReturnType<typeof setTimeout>; lock?: WakeLockSentinel }
 let touring: Tour | null = null
 
@@ -54,6 +57,8 @@ let shown: Town | null = null
 let ask = 0
 /** 모형 1 이 실제로 몇 m 인지 */
 let metres = 1
+/** 서 있는 모형의 자료. 쪽지의 제목과 내용에 쓴다 */
+let facts: Raw | null = null
 const cache = new Map<TownId, Promise<Raw>>()
 
 function data(id: TownId) {
@@ -71,6 +76,7 @@ async function openTown(town: Town, keep = true) {
   const my = ++ask
   state.town = town
   closeCard()
+  hidePointer()
   showAddress()
   paintText()
   fail.hidden = true
@@ -88,6 +94,7 @@ async function openTown(town: Town, keep = true) {
     stage.setModel(model, town, state.season, !shown && !calm.matches)
     shown = town
     metres = raw.half / 1000
+    facts = raw
     if (!quiz) plantFlags(flagsOf(town.id))
     marks = raw.marks.map(([name, x, y]) => ({ name, x, y }))
     showNames()
@@ -148,6 +155,9 @@ function paintText() {
   $('part').textContent = partOfDay(hour)
   if (touring) { $('tour-town').textContent = town.name; $('tour-credit').textContent = `${SEASONS[season].name} ${partOfDay(hour)}, © OpenStreetMap 기여자` }
   $('clock').textContent = clock(hour)
+  $('strip-town').textContent = town.name
+  $('strip-when').textContent = `${SEASONS[season].name} ${partOfDay(hour)}`
+  paintMore()
   hourInput.setAttribute('aria-valuetext', `${partOfDay(hour)}, ${clock(hour)}`)
 }
 const SKY: [number, string[]][] = [
@@ -212,18 +222,32 @@ function layout() {
   const head = document.querySelector('.head')!.getBoundingClientRect()
   // 넓은 화면에서는 글이 왼쪽 위 빈 구석에 있어 모형과 겹치지 않는다
   // 폰에서는 틀린 동네 카드 위로 모형을 올린다
-  const under = touring && (phone || w < h) ? $('tour').firstElementChild!.clientHeight : phone && !$('missed').hidden ? $('missed').offsetHeight + 10 : 0
+  const under = touring && (phone || w < h) ? tourName.clientHeight : phone && !$('missed').hidden ? $('missed').offsetHeight + 10 : 0
   // 영상에는 글이 들어가지 않으니 모형을 가운데에 둔다
   const by = filming || phone || w < h ? { left: 0, top: 0 } : aside
   stage?.resize(w, h, { top: (phone || w < h ? head.bottom + 14 : low ? 18 : 34) + by.top, right: side, bottom: b + under + (low ? 14 : phone ? 34 : 38), left: side + by.left })
 }
 
+// 폰에서는 계절, 이름표, 종이, 지금을 한 줄로 접어 두고, 골목을 걷는 동안에는 도구를 한 줄만 남긴다
+const [more, strip] = [$('more'), $('strip')]
+function unfold(on: boolean) { bench.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); $('more-label').textContent = on ? '접기' : '꾸미기'; paintMore() }
+/** 접힌 단추의 그림은 지금 고른 계절, 펼치면 아래 꺾쇠 */
+function paintMore() {
+  const open = $('more').getAttribute('aria-expanded') === 'true'
+  $('more-icon').innerHTML = open ? '<path d="m7 11 7 7 7-7"/>' : document.querySelector(`input[name=season][value=${state.season}] + span svg`)!.innerHTML.replace(/ id="\w+"/g, '')
+}
+function unroll(on: boolean) { bench.classList.toggle('unrolled', on); strip.setAttribute('aria-expanded', String(on)); $('strip-label').textContent = on ? '도구 접기' : '도구 펼치기' }
+more.addEventListener('click', () => { unfold(more.getAttribute('aria-expanded') !== 'true'); layout() })
+strip.addEventListener('click', () => { unroll(strip.getAttribute('aria-expanded') !== 'true'); layout() })
+
+const tourName = document.querySelector<HTMLElement>('.tour-name')!
 // 확대해서 모형이 글 뒤로 들어오면 글에 흰 종이를 받친다
-const onDesk = [document.querySelector<HTMLElement>('.head')!, $('home'), document.querySelector<HTMLElement>('.credit')!, $('quiz-quit'), document.querySelector<HTMLElement>('.tour-name')!]
+const onDesk = [document.querySelector<HTMLElement>('.head')!, $('home'), document.querySelector<HTMLElement>('.credit')!, $('quiz-quit'), tourName, $('tour-end')]
 function watchText() {
   document.body.classList.toggle('walking', !!stage?.walking)
   for (const el of onDesk) el.classList.toggle('over', !!stage?.covers(el.getBoundingClientRect()))
   placeCard()
+  followPointer()
 }
 
 /** 그림과 영상 왼쪽 아래에 동네 이름과 출처를 적는다. 모형 위라면 흰 종이를 받친다 */
@@ -411,6 +435,70 @@ async function sendLink() {
   }
 }
 
+// 처음 온 사람에게 건물 하나를 가리켜 보인다. 건물을 한 번 누르면 다시 나오지 않는다
+const TAPPED = 'slab-tapped'
+const pointer = $('pointer')
+const tag = $('pointer-tag')
+let known = (() => { try { return !!localStorage.getItem(TAPPED) } catch { return false } })()
+let aim: Tap | null = null
+let still: ReturnType<typeof setTimeout> | undefined
+function learned() {
+  known = true
+  hidePointer()
+  try { localStorage.setItem(TAPPED, '1') } catch { /* 저장소가 막힌 브라우저 */ }
+}
+function hidePointer() { aim = null; pointer.hidden = true; clearTimeout(still) }
+/** 이름표 자리 가운데 화면에서 바로 눌리는 건물을 고르고, 모형과 글을 가리지 않는 가장 가까운 빈 자리에 종이표를 놓는다 */
+function showPointer() {
+  hidePointer()
+  if (known || quiz || touring || filming || !stage || stage.walking || shown !== state.town || !card.hidden) return
+  const targets = marks.flatMap((m) => {
+    const [x, z] = [m.x / (metres * 10), -m.y / (metres * 10)]
+    const p = stage!.project(new THREE.Vector3(x, stage!.roof(x, -z), z))
+    const t = stage!.tap(p.x, p.y)
+    return t?.spot?.name && t.flag < 0 ? [{ t, p }] : []
+  })
+  pointer.hidden = false
+  const taken = [...onDesk, $('hint'), bench].filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect())
+  let best: { t: Tap; x: number; y: number; far: number } | null = null
+  for (const { t, p } of targets) {
+    $('pointer-name').textContent = t.spot!.name
+    const [w, h] = [tag.offsetWidth, tag.offsetHeight]
+    const spots: [number, number, number][] = []
+    for (let y = 12; y < innerHeight - bench.offsetHeight - h - 12; y += 12) for (let x = 14; x <= innerWidth - w - 20; x += 16) spots.push([x, y, Math.hypot(Math.max(x - p.x, 0, p.x - x - w), Math.max(y - p.y, 0, p.y - y - h))])
+    for (const [x, y, far] of spots.sort((a, b) => a[2] - b[2])) {
+      if (best && far >= best.far) break
+      const r = { left: x - 8, top: y - 8, right: x + w + 14, bottom: y + h + 14 }
+      if (taken.some((q) => q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top) || stage.covers(r)) continue
+      best = { t, x, y, far }
+      break
+    }
+  }
+  // 놓을 자리가 없는 좁은 화면에서는 아래 안내 줄이 대신 말한다
+  if (!best) { hidePointer(); if (targets.length) hint.textContent = '건물을 눌러 보고, 끌어서 돌려 보세요'; return }
+  aim = best.t
+  $('pointer-name').textContent = aim.spot!.name
+  tag.style.transform = `translate(${best.x}px, ${best.y}px)`
+  const p = stage.project(aim.at)
+  const [w, h] = [tag.offsetWidth, tag.offsetHeight]
+  const from = { x: Math.min(best.x + w - 14, Math.max(best.x + 14, p.x)), y: p.y > best.y + h ? best.y + h : p.y < best.y ? best.y : best.y + h / 2 }
+  if (from.y === best.y + h / 2) from.x = p.x > best.x ? best.x + w : best.x
+  $('pointer-line').setAttribute('d', `M${from.x} ${from.y}L${p.x} ${p.y}`)
+  $('pointer-dot').style.transform = `translate(${p.x}px, ${p.y}px)`
+}
+/** 모형이 움직이면 치웠다가 멈춘 뒤 다시 가리킨다 */
+function followPointer() {
+  if (known) return
+  if (aim) {
+    const [p, d] = [stage!.project(aim.at), new DOMMatrixReadOnly($('pointer-dot').style.transform)]
+    if (Math.hypot(p.x - d.e, p.y - d.f) < 1) return
+    hidePointer()
+  }
+  clearTimeout(still)
+  still = setTimeout(showPointer, 700)
+}
+tag.addEventListener('click', () => { const t = aim; if (!t || isBusy()) return; learned(); openCard(t); $('card-close').focus({ preventScroll: true }) })
+
 // 건물을 누르면 나오는 쪽지
 const card = $('card')
 let tapped: Tap | null = null
@@ -419,10 +507,19 @@ function openCard(t: Tap) {
   if (quiz && !t.spot) { closeCard(); return }
   tapped = t
   const f = t.flag >= 0 ? flagsOf(state.town.id)[t.flag] : null
-  $('card-title').textContent = f ? f.name : asking() ? '이 건물' : t.spot ? t.spot.name || '이름 없는 건물' : '이 자리'
-  const line = f ? (f.got ? '링크로 받은 깃발이에요.' : '내가 꽂은 깃발이에요.') : t.spot ? (t.spot.height ? `높이 ${Math.round(t.spot.height)}m` : '높이는 자료에 없어서 크기로 어림했어요.') : ''
+  const about = !quiz && !f && t.spot && facts ? called(facts, t.spot.no, state.town.name, t.spot.name, t.spot.height, !!state.town.nation) : null
+  $('card-title').textContent = f ? f.name : about ? about.title : asking() ? '이 건물' : t.spot ? t.spot.name || '이름 없는 건물' : '이 자리'
+  const line = f ? (f.got ? '링크로 받은 깃발이에요.' : '내가 꽂은 깃발이에요.') : t.spot && !about ? (t.spot.height ? `높이 ${Math.round(t.spot.height)}m` : '높이는 자료에 없어서 크기로 어림했어요.') : ''
   $('card-line').textContent = line
   $('card-line').hidden = !line
+  $('card-facts').hidden = !about
+  $('card-facts').replaceChildren(...(about?.facts ?? []).map(({ label, value }) => {
+    const row = document.createElement('div')
+    const [dt, dd] = [document.createElement('dt'), document.createElement('dd')]
+    dt.textContent = label; dd.textContent = value
+    row.append(dt, dd)
+    return row
+  }))
   $('plant').hidden = !!f
   $('pull').hidden = !f
   $('cutout').hidden = !t.spot || !!f
@@ -486,7 +583,9 @@ $('walk').addEventListener('click', () => {
   const { at } = tapped
   if (!stage.walk(at)) { say('이 동네에서는 내려설 길을 찾지 못했어요.'); return }
   closeCard()
+  unroll(false)
   watchText()
+  layout()
   say(coarse ? '끌어서 둘러보고, 앞으로를 길게 눌러 걸어요.' : '끌어서 둘러보고, 휠이나 화살표 키로 걸어요.')
   canvas.focus()
 })
@@ -535,6 +634,7 @@ function tapAt(x: number, y: number) {
   // 새 동네를 받는 사이에 옛 모형을 누르면 깃발이 엉뚱한 동네에 꽂힌다
   if (isBusy() || shown !== state.town) return
   const t = stage?.tap(x, y)
+  if (t?.spot) learned()
   if (t?.cat) meetCat(); else if (t) openCard(t); else closeCard()
 }
 
@@ -555,12 +655,12 @@ play.addEventListener('click', () => {
 // 동네 고르기
 const album = $('album')
 const [list, tabs] = [$('album-list'), $('album-tabs')]
-list.append(...REGIONS.map((region) => {
+list.append(...GROUPS.map((group) => {
   const s = document.createElement('section')
   const h = document.createElement('h3')
-  h.textContent = region
+  h.innerHTML = `${group.name} <span>${townsIn(group).length}곳</span>`
   const ul = document.createElement('ul')
-  ul.append(...TOWNS.filter((t) => t.region === region).map((t) => {
+  ul.append(...townsIn(group).map((t) => {
     const li = document.createElement('li')
     const b = document.createElement('button')
     b.type = 'button'; b.dataset.town = t.id
@@ -570,7 +670,11 @@ list.append(...REGIONS.map((region) => {
     img.alt = ''; img.width = 360; img.height = 270; img.loading = 'lazy'; img.decoding = 'async'
     const name = document.createElement('span')
     name.textContent = t.name
-    b.append(img, name)
+    // 여러 나라가 섞인 묶음에는 나라 이름을 곁들이고, 나머지는 찾은 목록에서만 묶음 이름을 적는다
+    const where = document.createElement('small')
+    where.textContent = nationOf(t) ?? t.region
+    where.className = (group.nations?.length ?? 0) > 1 ? '' : 'near'
+    b.append(img, name, where)
     b.addEventListener('click', () => { album.hidePopover(); goTown(t) })
     li.append(b)
     return li
@@ -582,10 +686,12 @@ album.addEventListener('toggle', (e) => {
   const open = (e as ToggleEvent).newState === 'open'
   $('town-open').setAttribute('aria-expanded', String(open))
   if (!open) { if (query.value) { query.value = ''; showFound() } return }
+  rest = []
+  setScope(groupOf(state.town)!.scope ?? scope)
   const now = list.querySelector<HTMLElement>('[aria-current=true]')
   if (!now) { markGroup(); return }
   // 고른 동네가 묶음 이름과 한눈에 들어오면 묶음 처음부터, 아니면 동네를 가운데에
-  const [i, r] = [REGIONS.indexOf(state.town.region), now.getBoundingClientRect()]
+  const [i, r] = [GROUPS.indexOf(groupOf(state.town)!), now.getBoundingClientRect()]
   const from = groups[i].getBoundingClientRect().top
   const y = r.bottom - from < list.clientHeight - 60 ? offsetOf(groups[i]) : offsetOf(now) - (list.clientHeight - r.height) / 2
   goGroup(i, y, false)
@@ -593,6 +699,15 @@ album.addEventListener('toggle', (e) => {
 })
 // 묶음으로 건너뛰기
 const groups = [...list.children] as HTMLElement[]
+const inScope = (g: Group) => !g.scope || g.scope === scope
+let scope: Scope = SCOPES[0]
+/** 우리나라와 다른 나라 가운데 한쪽만 늘어놓는다 */
+function setScope(next: Scope) {
+  scope = next
+  GROUPS.forEach((g, i) => { groups[i].hidden = !!query.value.trim() || !inScope(g) })
+  TABS.forEach((name, i) => { (tabs.children[i] as HTMLElement).hidden = !GROUPS.some((g) => g.tab === name && inScope(g)) })
+  for (const b of scopes.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.scope === scope))
+}
 /** 눌러서 옮겨 간 묶음과 그 자리. 목록을 다시 밀 때까지 표시를 붙들어 둔다 */
 let held: { i: number; y: number; there: boolean } | null = null
 const offsetOf = (el: HTMLElement) => el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8
@@ -606,8 +721,9 @@ function goGroup(i: number, y: number, smooth: boolean) {
 /** 지금 보이는 묶음. 맨 위까지 올라오지 못하는 끝쪽 묶음도 지나칠 수 있게 뒤에서부터 60px 씩은 준다 */
 function groupInView() {
   let next = deepest() + 60
-  const starts = groups.map(offsetOf).reverse().map((y) => (next = Math.min(y - 40, next - 60))).reverse()
-  return Math.max(0, starts.findLastIndex((y) => list.scrollTop >= y - 2))
+  const shown = groups.filter((g) => !g.hidden)
+  const starts = shown.map(offsetOf).reverse().map((y) => (next = Math.min(y - 40, next - 60))).reverse()
+  return groups.indexOf(shown[Math.max(0, starts.findLastIndex((y) => list.scrollTop >= y - 2))])
 }
 function markGroup() {
   const y = list.scrollTop
@@ -618,9 +734,10 @@ function markGroup() {
   list.classList.toggle('up', y > 2)
   list.classList.toggle('down', y < deepest() - 2)
   markTabs()
-  if (tabs.children[i].getAttribute('aria-current') === 'true') return
-  groups.forEach((g, k) => { g.classList.toggle('on', k === i); tabs.children[k].setAttribute('aria-current', String(k === i)) })
-  const b = tabs.children[i] as HTMLElement
+  groups.forEach((g, k) => g.classList.toggle('on', k === i))
+  const b = tabs.children[TABS.indexOf(GROUPS[i].tab)] as HTMLElement
+  if (b.getAttribute('aria-current') === 'true') return
+  for (const other of tabs.children) other.setAttribute('aria-current', String(other === b))
   tabs.scrollTo({ left: b.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2, behavior: calm.matches ? 'instant' : 'smooth' })
 }
 function markTabs() {
@@ -628,19 +745,34 @@ function markTabs() {
   tabs.classList.toggle('aft', tabs.scrollLeft < tabs.scrollWidth - tabs.clientWidth - 2)
 }
 tabs.addEventListener('scroll', markTabs, { passive: true })
-tabs.append(...REGIONS.map((region, i) => {
+const TABS = [...new Set(GROUPS.map((g) => g.tab))]
+const countOf = (tab: string) => GROUPS.filter((g) => g.tab === tab).reduce((n, g) => n + townsIn(g).length, 0)
+/** 이름과 수를 적은 단추 */
+const labelled = (name: string, count: number) => {
   const b = document.createElement('button')
   b.type = 'button'
-  const name = document.createElement('span')
-  name.textContent = region
-  b.append(name)
-  b.addEventListener('click', (e) => {
-    goGroup(i, offsetOf(groups[i]), true)
-    // 키보드로 눌렀으면 그 묶음의 첫 동네로 바로 옮겨 준다
-    if (e.detail === 0) groups[i].querySelector('button')!.focus({ preventScroll: true })
-  })
+  b.innerHTML = `<span>${name} <i>${count}</i></span>`
+  return b
+}
+/** 묶음 이름이 가리키는 첫 묶음으로. 키보드로 눌렀으면 그 묶음의 첫 동네로 바로 옮겨 준다 */
+function goTab(tab: string, e: MouseEvent, smooth: boolean) {
+  const i = GROUPS.findIndex((g) => g.tab === tab)
+  goGroup(i, offsetOf(groups[i]), smooth)
+  if (e.detail === 0) groups[i].querySelector('button')!.focus({ preventScroll: true })
+}
+tabs.append(...TABS.map((tab) => {
+  const b = labelled(tab, countOf(tab))
+  b.addEventListener('click', (e) => goTab(tab, e, true))
   return b
 }))
+const scopes = $('album-scope')
+scopes.append(...SCOPES.map((name) => {
+  const b = labelled(name, countIn(name))
+  b.dataset.scope = name
+  b.addEventListener('click', () => { setScope(name); goGroup(groups.findIndex((g) => !g.hidden), 0, false) })
+  return b
+}))
+$('town-count').textContent = `${TOWNS.length}곳`
 list.addEventListener('scroll', markGroup, { passive: true })
 for (const k of ['wheel', 'touchmove', 'pointerdown'] as const) list.addEventListener(k, () => { held = null }, { passive: true })
 // 동네 찾기. 맞는 동네만 한 묶음으로 옮겨 가까운 차례로 세우고, 글을 지우면 제자리로 돌려놓는다
@@ -649,10 +781,31 @@ const found = document.createElement('section')
 found.className = 'found'
 found.hidden = true
 found.innerHTML = '<h3></h3><ul></ul>'
-const none = document.createElement('p')
+// 맞는 동네가 없을 때: 비슷한 이름이나 안 가 본 동네 몇 곳, 그리고 모든 묶음으로 가는 단추
+const none = document.createElement('section')
 none.className = 'none'
-none.textContent = '맞는 동네가 없어요. 다른 이름이나 초성으로 찾아보세요.'
+none.innerHTML = '<p></p><h3></h3><ul></ul><h3>묶음으로 보기</h3><div class="ways"></div>'
 none.hidden = true
+none.querySelector('.ways')!.append(...TABS.map((tab) => {
+  const b = labelled(tab, countOf(tab))
+  b.addEventListener('click', (e) => {
+    query.value = ''
+    showFound()
+    setScope(GROUPS.find((g) => g.tab === tab)!.scope ?? scope)
+    goTab(tab, e, false)
+  })
+  return b
+}))
+const SOME = 6
+/** 안 가 본 동네 몇 곳. 치는 동안 바뀌지 않게 판을 열 때마다 한 번만 고른다 */
+let rest: Town[] = []
+function someUnseen() {
+  while (rest.length < SOME) {
+    const id = nextUnseen(ids.filter((id) => !rest.some((t) => t.id === id)), been, state.town.id)
+    rest.push(TOWNS.find((t) => t.id === id)!)
+  }
+  return rest
+}
 list.append(found, none)
 const cards = new Map(TOWNS.map((t) => [t, list.querySelector(`[data-town=${t.id}]`)!.parentElement!]))
 // 본 동네 모으기. 저장소가 막혀 있어도 이 자리에서는 센다
@@ -689,18 +842,23 @@ $('unseen').addEventListener('click', () => {
 })
 function showFound() {
   const on = !!query.value.trim()
-  // 결과가 줄어도 치고 있는 칸이 움직이지 않게 판 높이를 붙들어 둔다
-  if (on && !album.style.height) album.style.height = `${album.offsetHeight}px`
-  if (!on) album.style.height = ''
   const hits = on ? find(TOWNS, query.value) : []
+  const close = on && !hits.length ? near(TOWNS, query.value) : null
+  const offer = on && !hits.length ? (close?.towns ?? someUnseen()).slice(0, SOME) : []
   album.classList.toggle('finding', on)
   $('find-clear').hidden = !query.value
-  groups.forEach((g, i) => { g.hidden = on; g.querySelector('ul')!.replaceChildren(...TOWNS.filter((t) => t.region === REGIONS[i] && !hits.includes(t)).map((t) => cards.get(t)!)) })
+  GROUPS.forEach((g, i) => groups[i].querySelector('ul')!.replaceChildren(...townsIn(g).filter((t) => !hits.includes(t) && !offer.includes(t)).map((t) => cards.get(t)!)))
+  setScope(scope)
   found.querySelector('ul')!.replaceChildren(...hits.map((t) => cards.get(t)!))
   found.querySelector('h3')!.textContent = `${hits.length}곳 찾음`
   found.hidden = !hits.length
   none.hidden = !on || !!hits.length
-  $('say').textContent = on ? (hits.length ? `${hits.length}곳을 찾았어요. 첫 동네는 ${hits[0].name}.` : none.textContent) : ''
+  if (!none.hidden) {
+    none.querySelector('p')!.textContent = `「${query.value.trim()}」에 맞는 동네가 없어요`
+    none.querySelector('h3')!.textContent = close?.word ? `「${close.word}」 동네` : close ? '이름이 비슷한 동네' : Object.keys(been).length < TOWNS.length ? '안 가 본 동네' : '다른 동네'
+    none.querySelector('ul')!.replaceChildren(...offer.map((t) => cards.get(t)!))
+  }
+  $('say').textContent = !on ? '' : hits.length ? `${hits.length}곳을 찾았어요. 첫 동네는 ${hits[0].name}.` : `맞는 동네가 없어요. ${none.querySelector('h3')!.textContent} ${offer.length}곳을 보여 드려요.`
   held = null
   list.scrollTop = 0
   markGroup()
@@ -752,7 +910,7 @@ papers.addEventListener('toggle', (e) => {
 papers.addEventListener('change', (e) => changeTone((e.target as HTMLInputElement).value as Tone))
 papers.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); papers.hidePopover() } })
 function goTown(t: Town) { if (quiz || isBusy()) return; stage?.stop(); void openTown(t).then(layout) }
-const step = (d: number) => goTown(TOWNS[(TOWNS.indexOf(state.town) + d + TOWNS.length) % TOWNS.length])
+const step = (d: number) => goTown(ORDER[(ORDER.indexOf(state.town) + d + ORDER.length) % ORDER.length])
 $('prev').addEventListener('click', () => step(-1))
 $('next').addEventListener('click', () => step(1))
 
@@ -767,7 +925,7 @@ function startQuiz() {
   const skip = quiz?.questions.map((q) => q.answer) ?? []
   const before = quiz?.before ?? { town: state.town, hour: state.hour, season: state.season, url: location.pathname + location.search + location.hash }
   // 방금 보던 동네와 바로 앞 판의 정답은 빼고 뽑는다
-  quiz = { questions: drawQuiz(TOWNS.filter((t) => t !== before.town && t.region !== '모아 보기' && !skip.includes(t))), at: 0, picks: [], since: 0, before }
+  quiz = { questions: drawQuiz(TOWNS.filter((t) => t !== before.town && t.region !== '모아 보기' && !skip.includes(t)), Math.random, alike), at: 0, picks: [], since: 0, before }
   // 주소와 제목에도 동네 이름이 있으니 잠깐 치운다. 새로 고쳐도 되돌릴 수 있게 기록에 맡긴다
   showAddress()
   document.body.classList.add('quizzing')
@@ -784,7 +942,7 @@ function showQuestion() {
     void openTown(q.answer)
     const next = quiz.questions[quiz.at + 1]
     if (next) data(next.answer.id).catch(() => { /* 그 문제를 낼 때 다시 받는다 */ })
-    $('say').textContent = `${ROUNDS}문제 중 ${quiz.at + 1}번째 문제예요. 여기는 어디일까요?`
+    $('say').textContent = `${ROUNDS}문제 중 ${quiz.at + 1}번째 문제예요. 여기는 어디일까요? ${askLine(q.alike)}`
   } else {
     paintText()
     $('say').textContent = [$('title').textContent, missed(quiz).length ? `틀린 동네는 ${missed(quiz).map((t) => t.name).join(', ')}` : ''].filter(Boolean).join('. ')
@@ -810,7 +968,7 @@ function endQuiz() {
   stage?.stop()
   quiz = null
   document.body.classList.remove('quizzing', 'scored')
-  for (const id of ['picks', 'marks', 'quiz-quit', 'missed']) $(id).hidden = true
+  for (const id of ['picks', 'marks', 'quiz-quit', 'missed', 'mine']) $(id).hidden = true
   picks.replaceChildren()
   document.querySelector<HTMLInputElement>(`input[name=season][value=${season}]`)!.checked = true
   setHour(hour); setSeason(season)
@@ -827,7 +985,7 @@ function paintHead(q: Quiz) {
   $('marks-text').textContent = over ? '' : done ? (isRight(q, q.at) ? '맞았어요' : '틀렸어요') : `${q.at + 1} / ${ROUNDS}`
   const answer = q.questions[q.at]?.answer
   $('title').textContent = over ? scoreText(q.picks.filter((_, i) => isRight(q, i)).length) : done ? answer.name : '여기는 어디일까요?'
-  $('line').textContent = over ? (missed(q).length ? '틀린 동네를 아래에 모았어요.' : '하나도 놓치지 않았어요.') : done ? firstSentence(answer.line) : '모형을 돌려 보고 아래에서 골라 주세요.'
+  $('line').textContent = over ? (missed(q).length ? '틀린 동네를 아래에 모았어요.' : '하나도 놓치지 않았어요.') : done ? firstSentence(answer.line) : askLine(q.questions[q.at].alike)
 }
 /** 도구판 첫 자리: 보기 넷, 고른 뒤에는 정답과 다음, 끝나면 다시와 나가기 */
 function renderPicks() {
@@ -858,6 +1016,15 @@ function renderPicks() {
     const mine = q.picks[q.at]
     picks.replaceChildren(chip(answer, true), ...(mine === answer ? [] : [chip(mine, false)]), button(q.at + 1 < ROUNDS ? '다음 문제' : '결과 보기', 'next', () => { q.at++; showQuestion() }))
   }
+  // 틀렸으면 고른 동네의 그림을 곁에 두어 지금 모형과 견줘 보게 한다
+  const wrong = !over && !asking() && !isRight(q, q.at) ? q.picks[q.at] : null
+  $('mine').hidden = !wrong
+  if (wrong) {
+    const img = $<HTMLImageElement>('mine-img')
+    img.src = `${import.meta.env.BASE_URL}thumbs/${wrong.id}.webp`
+    img.style.background = wrong.desk
+    $('mine-text').textContent = `${topic(wrong.name)} 이런 모습이에요.`
+  }
   const out = over ? missed(q) : []
   $('missed').hidden = !out.length
   $('missed-list').replaceChildren(...out.map((t) => {
@@ -880,11 +1047,12 @@ picks.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' ||
 $('quiz-start').addEventListener('click', () => { album.hidePopover(); startQuiz() })
 $('quiz-quit').addEventListener('click', endQuiz)
 
-// 돌려 보기: 켜 두고 보는 화면. 하루 보기를 아주 느리게 돌려 빛과 각도가 함께 흐른다
+// 틀어 두기: 켜 두고 보는 화면. 하루 보기를 아주 느리게 돌려 빛과 각도가 함께 흐른다
 const tour = $('tour')
-const SCENE = { seconds: 14, day: 84, hours: [17, 6.5, 11, 19.5, 8.5], wait: 8000, tries: 5 }
+const SCENE = { seconds: 14, day: 84, hours: [17, 6.5, 11, 19.5, 8.5], wait: 8000, tries: 5, note: 8000 }
+let noteTimer: ReturnType<typeof setTimeout> | undefined
 const KINDS = Object.keys(SEASONS) as Season[]
-const after = (t: Town) => TOWNS[(TOWNS.indexOf(t) + 1) % TOWNS.length]
+const after = (t: Town) => ORDER[(ORDER.indexOf(t) + 1) % ORDER.length]
 function startTour() {
   if (!stage || quiz || filming || touring) return
   if (stage.walking) { say('모형으로 나온 뒤에 다시 눌러 주세요.'); return }
@@ -900,7 +1068,13 @@ function startTour() {
   stage.home()
   clearHead()
   tour.focus()
-  say(coarse ? '화면을 누르면 끝나요.' : '화면을 누르거나 Esc 를 누르면 끝나요.')
+  // 무슨 화면인지 처음 몇 초만 알린다. 끝내기는 늘 남는다
+  $('tour-how').textContent = coarse ? '화면을 누르면 끝나요.' : '화면을 누르거나 Esc 를 누르면 끝나요.'
+  const note = $('tour-note')
+  note.classList.remove('gone')
+  clearTimeout(noteTimer)
+  noteTimer = setTimeout(() => note.classList.add('gone'), SCENE.note)
+  $('say').textContent = note.textContent!.replace(/\s+/g, ' ').trim()
   void keepAwake()
   if (shown === state.town) playScene(); else void nextScene()
 }
@@ -908,6 +1082,11 @@ function startTour() {
 function playScene() {
   if (!touring || !stage || document.hidden) return
   clearTimeout(touring.timer)
+  $('tour-next').textContent = `다음 동네 ${after(touring.at).name}`
+  // 이름 밑 색지 띠가 한 장면 동안 찬다
+  const bar = $('tour-bar')
+  for (const a of bar.getAnimations()) a.cancel()
+  if (!calm.matches) bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: SCENE.seconds * 1000, fill: 'forwards' })
   data(after(touring.at).id).catch(() => { /* 넘어갈 때 다시 받아 본다 */ })
   if (calm.matches) stage.setHour(state.hour)
   else stage.play({ from: Math.min(state.hour, HOURS.max), loop: true, day: SCENE.day, onHour: showHour, onEnd: () => {} })
@@ -938,6 +1117,7 @@ async function nextScene() {
 function endTour() {
   if (!touring) return
   clearTimeout(touring.timer)
+  clearTimeout(noteTimer)
   void touring.lock?.release()
   touring = null
   stage?.stop()
@@ -949,7 +1129,7 @@ function endTour() {
   clearHead()
   $('toast').hidden = true
   showAddress()
-  $('say').textContent = `돌려 보기를 끝냈어요. 지금 동네는 ${state.town.name}.`
+  $('say').textContent = `틀어 두기를 끝냈어요. 지금 동네는 ${state.town.name}.`
   $('town-open').focus()
 }
 /** 보는 동안 화면이 꺼지지 않게. 못 하는 브라우저에서는 그냥 지나간다 */
@@ -1033,8 +1213,10 @@ paintPaper()
 paintText()
 try { stage = new Stage(canvas) } catch { showFail('이 브라우저에서는 모형을 그릴 수 없어요', '크롬이나 사파리 최신 버전에서 열어 주세요.', false); save.disabled = true }
 if (stage) { stage.onView = watchText; stage.setHour(state.hour) }
+// 모형은 그대로인데 글만 길어질 때도(맞히기에서 답을 고른 뒤) 겹침을 다시 잰다
+new ResizeObserver(watchText).observe(document.querySelector('.head')!)
 layout()
-const relayout = () => { if (moved || filming || stage?.walking) layout(); else clearHead(); if (album.matches(':popover-open')) { album.style.height = ''; markGroup() } }
+const relayout = () => { if (moved || filming || stage?.walking) layout(); else clearHead(); if (album.matches(':popover-open')) markGroup() }
 addEventListener('resize', relayout)
 void document.fonts.ready.then(relayout)
 if (stage) void openTown(state.town)

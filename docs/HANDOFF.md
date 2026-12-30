@@ -9,7 +9,7 @@
 - 동네를 더하려면
   1. OSM 원본을 `data/raw/<id>.json` 으로 받는다. 판 반쪽보다 10% 넓게, 건물, 부분(`building:part`), 길, 물, 풀밭, 나무, 철길을 `out geom` 으로. 용량은 `node scripts/slim-raw.mjs <id>` 로 줄인다
   2. `scripts/build-data.mjs` 의 `TOWNS`(특별히 접을 것은 머리말의 옵션)와 이름표 목록, `src/towns.ts` 의 `TownId` 와 `TOWNS` 에 더한다. 고르는 판은 이 목록으로 그린다
-  3. `pnpm data` → `pnpm build` → `pnpm thumbs <id>,<id>`(쉼표로 잇는다. 띄우면 첫째만 찍힌다) → `pnpm build` → `pnpm test`
+  3. `pnpm data` → `node scripts/looks.mjs`(맞히기 겉모습 표) → `pnpm build` → `pnpm thumbs <id>,<id>`(쉼표로 잇는다. 띄우면 첫째만 찍힌다) → `pnpm build` → `pnpm test`
 
 ## 알아 둘 것
 

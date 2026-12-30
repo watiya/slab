@@ -28,8 +28,8 @@ test('못 본 동네를 먼저 고른다', () => {
   expect(nextUnseen(['a'], {}, 'a')).toBe('a')
 })
 test('센 글', () => {
-  expect(seenText(12, 76)).toBe('76곳 가운데 12곳 봤어요')
-  expect(seenText(76, 76)).toBe('76곳을 모두 봤어요')
+  expect(seenText(12, 76)).toBe('12곳 봤어요')
+  expect(seenText(76, 76)).toBe('모두 봤어요')
 })
 
 test('고양이 기록은 본 동네와 다른 칸에 남는다', () => {
