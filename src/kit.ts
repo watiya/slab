@@ -26,7 +26,11 @@ export type Part = {
   w: number; tall: number
   lid: Ring
 }
-export type Sheet = { w: number; h: number; svg: string; parts: number[] }
+export type Sheet = {
+  w: number; h: number; svg: string; parts: number[]
+  /** 조각이 끝나는 오른쪽 끝(mm). 그 옆은 비어 있다 */
+  right?: number
+}
 
 const TAB = 5
 const EDGE = 4.5 // 손으로 접을 수 있는 가장 짧은 변
@@ -211,11 +215,11 @@ export function sheets(all: Part[], town: string, credit: string): Sheet[] {
     }
   }
   return pages.map((g, i) => ({
-    w: W, h: H, parts: [...new Set(g.slots.map((s) => s.no))],
+    w: W, h: H, parts: [...new Set(g.slots.map((s) => s.no))], right: Math.max(...g.slots.map((s) => s.x + s.w)),
     svg: svg(W, H, [
       text(M, 16, 7, `${town} 건물 도면 ${i + 1}/${pages.length}`, 'font-weight="750" letter-spacing="-0.1"'),
-      text(M, 23, 3.5, '실선을 따라 오려요. 검은 점선은 바깥으로 꺾고, 빨간 점선은 안으로 꺾어요.'),
-      text(M, 28, 3.5, '옆 날개로 벽을 둥글게 이은 뒤 흰 날개를 모두 안으로 접고, 지붕을 위에 붙여요.'),
+      text(M, 23, 3.5, '실선을 따라 오려요. 검은 점선은 그림 뒤쪽으로 접고, 빨간 점선만 그림 쪽으로 접어요.'),
+      text(M, 28, 3.5, '옆 날개에 풀을 칠해 벽을 한 바퀴 잇고, 위쪽 날개에 풀을 칠해 지붕을 얹어요.'),
       ...g.slots.map((s) => s.draw(s.x, s.y)),
       text(M, H - 6, 2.9, credit),
     ].join('')),
@@ -247,6 +251,25 @@ export function preview(b: Sheet, all: Part[], c: P, k: number): Sheet {
     }).join('') + `<path d="${line(r.map((q) => see(...q, p.h)))}" fill="${p.roof}" stroke="${INK}" stroke-width="0.25"/>`
   }).join('')
   return { w: 360, h: 320, parts: [], svg: svg(360, 320, `<rect width="360" height="320" fill="#f6cf78"/><g transform="matrix(${m})"><rect width="297" height="210" fill="#fff"/>${b.svg.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>${body}`) }
+}
+
+/** 마지막 도면의 빈 오른쪽에 완성 모습과 준비물, 순서를 넣는다 */
+export function guide(last: Sheet, done: Sheet, lines: { need: string[]; steps: string[] }): Sheet {
+  const x = (last.right ?? last.w) + 7
+  const w = last.w - M - x
+  if (w < 80) throw new Error(`안내를 넣을 자리가 ${w.toFixed(0)}mm 뿐이에요`)
+  // 완성 모습은 위아래 빈 바탕을 잘라 쓴다
+  const [top, tall] = [50, 255]
+  const h = (w * tall) / done.w
+  const pic = done.svg.replace(/^<svg[^>]*>/, `<svg x="${n2(x)}" y="40" width="${n2(w)}" height="${n2(h)}" viewBox="0 ${top} ${done.w} ${tall}">`)
+  let y = 40 + h + 10
+  const part = (title: string, rows: string[]) => {
+    const out = text(x, y, 4.4, title, 'font-weight="700"') + rows.map((s, i) => text(x, y + 6.5 + i * 5.4, 3.3, s)).join('')
+    y += 6.5 + rows.length * 5.4 + 6
+    return out
+  }
+  const body = text(x, 37.5, 4.4, '완성 모습', 'font-weight="700"') + pic + part('준비물', lines.need) + part('만드는 순서', lines.steps)
+  return { ...last, svg: last.svg.replace(/<\/svg>$/, body + '</svg>') }
 }
 
 /** 가로로 놓은 A4 바닥판. c 는 가운데에 올 자리(모형 단위) */
@@ -282,6 +305,7 @@ export function board(raw: Raw, all: Part[], picks: Pick[], c: P, k: number, tow
       + text(M + 62, y + 5.8, 3.5, '흰 자리에 번호가 같은 건물을 붙여요. 아래 날개에 풀을 칠하고 테두리에 맞춰 눌러요.')
       + text(M + 62, y + 11, 3.5, '낮은 건물부터 붙이면 손이 덜 걸려요. 두꺼운 종이에 덧붙이면 휘지 않아요.')
       + text(M, y + 18, 2.9, credit)
+      + text(W - M, y + 18, 3.2, '준비물과 순서는 마지막 장에 있어요', 'text-anchor="end" font-weight="650"')
       // 인쇄 크기 확인용 자
       + `<path d="M${W - M - 50} ${y + 5}v2.5h50v-2.5" fill="none" stroke="${INK}" stroke-width="0.3"/>` + text(W - M - 25, y + 11.5, 3, '이 길이가 5cm면 바르게 인쇄됐어요', 'text-anchor="middle"')),
   }

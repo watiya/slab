@@ -3,10 +3,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { runnerImport } from 'vite'
 
-const { module: { board, parts, preview, sheets } } = await runnerImport('./src/kit.ts')
+const { module: { board, guide, parts, preview, sheets } } = await runnerImport('./src/kit.ts')
 const raw = JSON.parse(readFileSync('public/data/marine.json', 'utf8'))
 const K = 2.4 // 모형 1(6m) 이 2.4mm = 1/2500
-const [name, credit] = ['마린시티', '베타. 실제의 1/2500. 벽 모양은 접기 쉽게 다듬었어요. Slab slab.brainchild.studio · © OpenStreetMap 기여자(ODbL)']
+const [name, credit] = ['마린시티', '베타. 실제의 1/2500. 벽 모양은 접기 쉽게 다듬었어요. Slab slab.brainchild.studio · © OpenStreetMap 기여자(ODbL) openstreetmap.org/copyright']
 const picks = [
   { i: 7, curl: 2, name: '제니스 A동', wall: '#9fcbdc', roof: '#5b9cc0' },
   { i: 9, curl: 2, name: '제니스 B동', wall: '#9fcbdc', roof: '#5b9cc0' },
@@ -21,6 +21,12 @@ const all = parts(raw, picks, K)
 for (const p of all) console.log(p.no, p.name, `높이 ${p.h.toFixed(0)}mm, 벽 ${p.walls.length}, 접기 ${p.folds.filter(Boolean).length}, 띠 ${p.w.toFixed(0)}mm`)
 const C = [2, -7]
 const pages = [board(raw, all, picks, C, K, name, { land: '#f4e4cc', road: '#fffdf8', water: '#8fd3da' }, credit), ...sheets(all, name, credit)]
+// 완성 모습
+const v = preview(pages[0], all, C, K)
+pages.push(guide(pages.pop(), v, {
+  need: ['A4 종이 4장, 가위나 칼, 자, 풀, 연필', '프린터 배율은 100%(실제 크기)로 맞춰요.', '바닥판의 5cm 눈금을 자로 재서 확인해요.'],
+  steps: ['1. 벽과 지붕을 실선대로 오려요.', '2. 점선에 자를 대고 접어요.', '3. 제니스 벽은 연필에 감아 둥글게 말아요.', '4. 벽을 한 바퀴 잇고 지붕을 얹어요.', '5. 바닥판의 같은 번호 자리에 붙여요.', '제니스 세 동은 말기 쉽게 실제보다 굵게 그렸어요.'],
+}))
 const font = readFileSync('src/fonts/SlabSans.woff2').toString('base64')
 const html = `<meta charset="utf-8"><style>@font-face{font-family:"Slab Sans";src:url(data:font/woff2;base64,${font});font-weight:100 900}
 @page land{size:297mm 210mm;margin:0}@page port{size:210mm 297mm;margin:0}*{margin:0}svg{display:block}div{break-after:page;overflow:hidden}div:last-child{break-after:auto}</style>`
@@ -31,8 +37,6 @@ const g = await b.newPage()
 await g.setContent(html)
 await g.evaluate(() => document.fonts.ready)
 writeFileSync('public/kit/marine.pdf', await g.pdf({ preferCSSPageSize: true, printBackground: true }))
-// 완성 모습
-const v = preview(pages[0], all, C, K)
 await g.setViewportSize({ width: 1361, height: 1210 })
 await g.setContent(html.split('</style>')[0] + '</style>' + v.svg)
 await g.evaluate(() => document.fonts.ready)
