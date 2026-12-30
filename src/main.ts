@@ -2,8 +2,9 @@ import * as THREE from 'three'
 import './style.css'
 import { find } from './find'
 import { clock, HOURS, lightAt, nowIn, partOfDay, type Season } from './light'
-import { clean, FLAG_KEY, FLAGS, fromQuery, loadFlags, merge, saveFlags, toQuery, type Flag } from './link'
+import { clean, FLAG_KEY, FLAGS, fromUrl, loadFlags, merge, saveFlags, toPath, type Flag } from './link'
 import { build, type Raw } from './model'
+import { HOME, SITE, titleOf } from './page'
 import { draw, net, PAGE, pdf } from './net'
 import { drawQuiz, firstSentence, ROUNDS, scoreText, type Question } from './quiz'
 import { CATS } from './cat'
@@ -19,14 +20,23 @@ const SEASONS: Record<Season, { name: string; pick: string }> = {
   spring: { name: '봄', pick: '#fde7ec' }, summer: { name: '여름', pick: '#e3f1dc' }, autumn: { name: '가을', pick: '#fde9d8' }, winter: { name: '겨울', pick: '#dfecf6' },
 }
 // 동네 맞히기를 하다 새로 고쳤으면 치워 둔 주소부터 되돌린다
-if (typeof history.state?.slab === 'string') history.replaceState(null, '', location.pathname + history.state.slab)
-const sent = fromQuery(location.search)
+if (typeof history.state?.slab === 'string') history.replaceState(null, '', history.state.slab)
+const sent = fromUrl(location)
 const state = { town: TOWNS.find((t) => t.id === sent.town) ?? TOWNS[0], hour: sent.hour ?? 14, season: sent.season ?? ('spring' as Season), tone: sent.tone ?? ('plain' as Tone) }
+/** 처음 연 주소. 그 동네로 돌아오면 시각과 깃발이 담긴 주소를 그대로 되살린다 */
+const first = { town: state.town, url: location.pathname + location.search + location.hash }
+/** 보고 있는 동네를 주소와 제목에 적는다. 맞히는 중에는 이름이 드러나지 않게 치워 둔다 */
+function showAddress() {
+  if (touring) return
+  const url = quiz ? '/' : state.town === first.town ? first.url : `/${state.town.id}`
+  if (quiz || history.state?.slab || url !== location.pathname + location.search + location.hash) history.replaceState(quiz ? { slab: quiz.before.url } : null, '', url)
+  document.title = quiz || (state.town === first.town && !sent.town) ? HOME : titleOf(state.town)
+}
 const [canvas, bench, hourInput, save, fail, wait] = [$<HTMLCanvasElement>('stage'), $('bench'), $<HTMLInputElement>('hour'), $<HTMLButtonElement>('save'), $('fail'), $('wait')]
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 /** 동네 맞히기. picks 는 고른 답, before 는 시작하기 전 모습 */
-type Quiz = { questions: Question<Town>[]; at: number; picks: Town[]; since: number; before: { town: Town; hour: number; season: Season; search: string } }
+type Quiz = { questions: Question<Town>[]; at: number; picks: Town[]; since: number; before: { town: Town; hour: number; season: Season; url: string } }
 let quiz: Quiz | null = null
 /** 아직 답을 고르지 않아 이름을 가려야 하는지 */
 const asking = () => !!quiz && quiz.at < ROUNDS && quiz.picks.length <= quiz.at
@@ -57,6 +67,7 @@ async function openTown(town: Town, keep = true) {
   const my = ++ask
   state.town = town
   closeCard()
+  showAddress()
   paintText()
   fail.hidden = true
   const slow = setTimeout(() => { wait.hidden = false }, 250)
@@ -290,7 +301,7 @@ async function savePicture(kind: keyof typeof SIZES) {
     c.width = w; c.height = h
     const g = c.getContext('2d')!
     g.putImageData(new ImageData(pixels, w, h), 0, 0)
-    caption(g, w, h, town, `${SEASONS[season].name} ${partOfDay(hour)}, © OpenStreetMap 기여자`, (b) => covers({ left: b.left / scale, top: b.top / scale, right: b.right / scale, bottom: b.bottom / scale }))
+    caption(g, w, h, town, `${SEASONS[season].name} ${partOfDay(hour)}, ${new URL(SITE).host}, © OpenStreetMap 기여자`, (b) => covers({ left: b.left / scale, top: b.top / scale, right: b.right / scale, bottom: b.bottom / scale }))
     const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'))
     download(blob, `Slab-${town.name}-${SEASONS[season].name}-${partOfDay(hour)}${s.tail}.png`)
     say(`${town.name} 그림을 저장했어요.`)
@@ -321,7 +332,7 @@ async function saveVideo() {
     await document.fonts.load('780 40px "Slab Sans"', '종이')
     stage.home()
     const blob = await record(stage, innerHeight - bench.offsetHeight - 9, 12,
-      (g, w, h) => caption(g, w, h, town, `${SEASONS[season].name}, © OpenStreetMap 기여자`, () => true),
+      (g, w, h) => caption(g, w, h, town, `${SEASONS[season].name}, ${new URL(SITE).host}, © OpenStreetMap 기여자`, () => true),
       (h, done) => { showHour(h); $('film-left').textContent = `${Math.ceil((1 - done) * 12)}초 남음` }, filming.signal)
     if (blob) { download(blob, `Slab-${town.name}-${SEASONS[season].name}-하루.${blob.type.endsWith('mp4') ? 'mp4' : 'webm'}`); say(`${town.name}의 하루를 영상으로 저장했어요.`) } else say('영상 담기를 그만뒀어요.')
   } catch {
@@ -378,7 +389,7 @@ $('now').addEventListener('click', () => {
 async function sendLink() {
   const all = flagsOf(state.town.id)
   const flags = all.slice(0, FLAGS)
-  const url = `${location.origin}${location.pathname}?${toQuery({ town: state.town.id, hour: Math.round(Math.min(state.hour, HOURS.max) * 4) / 4, season: state.season, tone: state.tone, flags })}`
+  const url = `${location.origin}${toPath({ town: state.town.id, hour: Math.round(Math.min(state.hour, HOURS.max) * 4) / 4, season: state.season, tone: state.tone, flags })}`
   try {
     if (matchMedia('(pointer: coarse)').matches && navigator.share) { await navigator.share({ title: `종이로 만든 ${state.town.name}`, url }); return }
     await navigator.clipboard.writeText(url)
@@ -742,11 +753,11 @@ function startQuiz() {
   if (isBusy()) { say('저장이 끝나면 다시 눌러 주세요.'); return }
   stage.stop()
   const skip = quiz?.questions.map((q) => q.answer) ?? []
-  const before = quiz?.before ?? { town: state.town, hour: state.hour, season: state.season, search: location.search + location.hash }
+  const before = quiz?.before ?? { town: state.town, hour: state.hour, season: state.season, url: location.pathname + location.search + location.hash }
   // 방금 보던 동네와 바로 앞 판의 정답은 빼고 뽑는다
   quiz = { questions: drawQuiz(TOWNS.filter((t) => t !== before.town && t.region !== '모아 보기' && !skip.includes(t))), at: 0, picks: [], since: 0, before }
-  // 주소에도 동네 이름이 있으니 잠깐 치운다. 새로 고쳐도 되돌릴 수 있게 기록에 맡긴다
-  if (before.search) history.replaceState({ slab: before.search }, '', location.pathname)
+  // 주소와 제목에도 동네 이름이 있으니 잠깐 치운다. 새로 고쳐도 되돌릴 수 있게 기록에 맡긴다
+  showAddress()
   document.body.classList.add('quizzing')
   for (const id of ['picks', 'marks', 'quiz-quit']) $(id).hidden = false
   showQuestion()
@@ -783,10 +794,9 @@ function choose(t: Town) {
 }
 function endQuiz() {
   if (!quiz) return
-  const { town, hour, season, search } = quiz.before
+  const { town, hour, season } = quiz.before
   stage?.stop()
   quiz = null
-  if (search) history.replaceState(null, '', location.pathname + search)
   document.body.classList.remove('quizzing', 'scored')
   for (const id of ['picks', 'marks', 'quiz-quit', 'missed']) $(id).hidden = true
   picks.replaceChildren()
@@ -926,6 +936,7 @@ function endTour() {
   setHour(Math.round(Math.min(state.hour, HOURS.max) * 4) / 4); setSeason(state.season)
   clearHead()
   $('toast').hidden = true
+  showAddress()
   $('say').textContent = `돌려 보기를 끝냈어요. 지금 동네는 ${state.town.name}.`
   $('town-open').focus()
 }

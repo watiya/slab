@@ -19,17 +19,20 @@ function flag(x: unknown, y: unknown, name: unknown, half: number): Flag | null 
   return Number.isFinite(a) && Number.isFinite(b) && Math.max(Math.abs(a), Math.abs(b)) <= half && n ? { x: a, y: b, name: n } : null
 }
 
-export function toQuery(v: View) {
-  const q = new URLSearchParams({ t: v.town, h: String(v.hour), s: v.season })
+/** 동네는 경로에 둔다. 미리보기 그림과 제목이 동네마다 다르다 */
+export function toPath(v: View) {
+  const q = new URLSearchParams({ h: String(v.hour), s: v.season })
   if (v.tone && v.tone !== 'plain') q.set('p', v.tone)
   for (const f of v.flags) q.append('f', `${f.x}.${f.y}.${f.name}`)
-  return q.toString()
+  return `/${v.town}?${q}`
 }
 
-export function fromQuery(search: string): Partial<View> {
+/** 예전 링크는 동네가 t 에 있다 */
+export function fromUrl({ pathname, search }: { pathname: string; search: string }): Partial<View> {
   const q = new URLSearchParams(search)
   const out: Partial<View> = {}
-  const town = TOWNS.find((t) => t.id === q.get('t'))
+  const byId = (id: string | null) => TOWNS.find((t) => t.id === id)
+  const town = byId(pathname.replace(/^\/|\/$/g, '')) ?? byId(q.get('t'))
   if (!town) return out
   out.town = town.id
   const h = Number(q.get('h') || NaN)

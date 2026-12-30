@@ -22,6 +22,7 @@ pnpm test     # 테스트
 pnpm build    # 타입 검사와 빌드
 pnpm data     # data/raw 에서 public/data 다시 만들기
 pnpm thumbs   # 동네 고르는 판의 작은 그림 다시 찍기(먼저 pnpm build)
+pnpm og       # 링크 미리보기 그림 다시 찍기(먼저 pnpm build)
 ```
 
 ## 라이선스

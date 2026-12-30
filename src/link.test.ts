@@ -1,17 +1,26 @@
 import { expect, it } from 'vitest'
-import { clean, fromQuery, loadFlags, merge, saveFlags, toQuery } from './link'
+import { clean, fromUrl, loadFlags, merge, saveFlags, toPath } from './link'
 
 const box = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } }
 
+const old = (search: string) => fromUrl({ pathname: '/', search })
+
 it('주소로 바꿨다가 되돌리면 같다', () => {
   const v = { town: 'jamsil', hour: 18.5, season: 'winter', tone: 'kraft', flags: [{ x: -120, y: 340, name: '집.앞 & 길' }] } as const
-  expect(fromQuery(toQuery({ ...v, flags: [...v.flags] }))).toEqual({ ...v, flags: [{ ...v.flags[0], got: true }] })
+  expect(fromUrl(new URL(toPath({ ...v, flags: [...v.flags] }), 'http://x'))).toEqual({ ...v, flags: [{ ...v.flags[0], got: true }] })
+})
+
+it('동네는 경로로 정하고, 예전 링크의 t 도 읽는다', () => {
+  expect(fromUrl({ pathname: '/marine', search: '' }).town).toBe('marine')
+  expect(fromUrl({ pathname: '/marine/', search: '?t=jamsil' }).town).toBe('marine')
+  expect(fromUrl({ pathname: '/', search: '?t=jamsil&h=9' })).toEqual({ town: 'jamsil', hour: 9, flags: [] })
+  expect(fromUrl({ pathname: '/', search: '' })).toEqual({})
 })
 
 it('모르는 동네와 엉뚱한 값은 버린다', () => {
-  expect(fromQuery('t=nowhere&h=10')).toEqual({})
-  expect(fromQuery('t=jamsil&h=99&s=x&p=gold&f=1.2&f=99999.0.a&f=1.2.%0A')).toEqual({ town: 'jamsil', flags: [] })
-  expect(fromQuery('t=jamsil&' + 'f=1.2.a&'.repeat(9)).flags).toHaveLength(5)
+  expect(old('t=nowhere&h=10')).toEqual({})
+  expect(old('t=jamsil&h=99&s=x&p=gold&f=1.2&f=99999.0.a&f=1.2.%0A')).toEqual({ town: 'jamsil', flags: [] })
+  expect(old('t=jamsil&' + 'f=1.2.a&'.repeat(9)).flags).toHaveLength(5)
 })
 
 it('이름에서 보이지 않는 글자를 빼고 열 자로 자른다', () => {
