@@ -17,9 +17,20 @@ export const routes = (ways: Way[], level: (w: Way) => number): Route[] =>
 /** 끝이 맞닿은 길을 가장 곧게 이어 긴 줄로 만든다 */
 export function chain(ways: Way[], level: (w: Way) => number): Omit<Route, 'speed'>[] {
   const rest = ways.map((w) => ({ w: w.w, pts: w.l.map((p) => ({ p, y: level(w) })) }))
+  // 길 끝을 0.05 칸에 담아 두고, 맞닿은 끝은 둘레 아홉 칸에서만 찾는다
+  const ends = new Map<string, number[]>()
+  const cell = (v: number) => Math.floor(v / 0.05)
+  rest.forEach((r, i) => { for (const { p } of [r.pts[0], r.pts.at(-1)!]) { const k = `${cell(p[0])},${cell(p[1])}`; const at = ends.get(k); if (at) at.push(i); else ends.set(k, [i]) } })
+  const near = ([x, y]: P) => {
+    const got = new Set<number>()
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const n of ends.get(`${cell(x) + i},${cell(y) + j}`) ?? []) if (!used[n]) got.add(n)
+    return [...got].sort((a, b) => a - b)
+  }
+  const used = rest.map(() => false)
   const out: Omit<Route, 'speed'>[] = []
-  while (rest.length) {
-    const cur = rest.shift()!
+  for (const [start, cur] of rest.entries()) {
+    if (used[start]) continue
+    used[start] = true
     let pts = cur.pts
     // 양 끝에서 가장 곧게 이어지는 길을 붙인다
     for (const flip of [false, true]) {
@@ -28,7 +39,8 @@ export function chain(ways: Way[], level: (w: Way) => number): Omit<Route, 'spee
         const [a, b] = [pts.at(-2)!.p, pts.at(-1)!.p]
         const d = dirOf(a, b)
         let best = -1; let score = 0.5; let turned = false
-        rest.forEach((r, i) => {
+        for (const i of near(b)) {
+          const r = rest[i]
           for (const rev of [false, true]) {
             const q = rev ? [r.pts.at(-1)!.p, r.pts.at(-2)!.p] : [r.pts[0].p, r.pts[1].p]
             if (!same(q[0], b)) continue
@@ -36,9 +48,10 @@ export function chain(ways: Way[], level: (w: Way) => number): Omit<Route, 'spee
             const dot = d[0] * e[0] + d[1] * e[1]
             if (dot > score) { score = dot; best = i; turned = rev }
           }
-        })
+        }
         if (best < 0) break
-        const [r] = rest.splice(best, 1)
+        const r = rest[best]
+        used[best] = true
         pts = [...pts, ...(turned ? [...r.pts].reverse() : r.pts).slice(1)]
       }
     }

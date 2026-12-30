@@ -20,6 +20,11 @@ export function townPage(html: string, t: Town) {
   html = swap(html, /(<title>)[^<]*(<\/title>)/, title)
   html = swap(html, /(<link rel="canonical" href=")[^"]*(">)/, `${SITE}/${t.id}`)
   html = swap(html, /(<h1 id="title">)[^<]*(<\/h1>)/, esc(`종이로 만든 ${t.name}`))
+  html = swap(html, /(<p id="line">)[^<]*(<\/p>)/, esc(t.line))
+  // 글이 먼저 보이게 스타일 뒤에서 자료를 부른다
+  html = swap(html, /()(<\/head>)/, `  <link rel="preload" as="fetch" crossorigin href="/data/${t.id}.json?v=${html.match(/\.json\?v=(\w+)/)?.[1]}">\n`)
+  html = swap(html, /()<script>\s*\/\/ 스크립트와 스타일을[\s\S]*?<\/script>()/, '')
+  html = swap(html, /()<script>if \(window\.early[^\n]*<\/script>()/, '')
   for (const [k, v] of [['description', about], ['theme-color', t.desk], ['og:title', title], ['og:description', about], ['og:image', `${SITE}/og/${t.id}.jpg`], ['og:image:alt', esc(`종이로 만든 ${t.name} 모형`)]]) html = swap(html, meta(k), v)
   return html
 }

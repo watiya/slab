@@ -22,6 +22,7 @@
 - 해는 실제 방위가 아니라 첫 각도 기준으로 뜨고 진다.
 - 공개 지도 서버(Overpass)는 502, 504 로 자주 막혔다. 주소 검색을 붙이려면 이 서버에 기대면 안 된다.
 - 글꼴 `SlabSans.woff2` 는 Pretendard(OFL) 를 한글 2,350자로 줄인 것이다. Pretendard 가 예약된 글꼴 이름이라 줄인 판은 이름을 바꿨다.
+- 화면은 `SlabSans-base`(처음 화면 글자)를 먼저 받고 `SlabSans-rest` 는 드문 글자가 나올 때만 받는다. `SlabSans.woff2` 는 두 벌과 키트 PDF 의 원본이다. 자료 주소의 `?v=` 는 `public/data` 내용 지문이라 자료를 고치면 저절로 바뀐다(`vite.config.ts`).
 
 ## 물어볼 것
 

@@ -7,6 +7,7 @@
   "scripts": {
     "data": "node scripts/build-data.mjs",
     "thumbs": "node scripts/thumbs.mjs",
+    "font": "node scripts/font.mjs",
     "og": "node scripts/og.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

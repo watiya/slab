@@ -17,6 +17,16 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="종이로 만든 동네 모형">
 <meta name="twitter:card" content="summary_large_image">
+<script>
+// 스크립트와 스타일을 받는 동안 동네 자료를 먼저 부른다. t 는 예전 ?t= 링크. 동네 주소(/marine)는 빌드 때 link 한 줄로 바뀐다
+var early = new URLSearchParams(location.search).get('t')
+if (!/^[a-z0-9]+$/.test(early || '')) early = 'bukchon'
+if (!history.state || !history.state.slab) {
+  var l = document.createElement('link')
+  l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = ''; l.href = '/data/' + early + '.json?v=__DATA_V__'
+  document.head.append(l)
+}
+</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -29,8 +39,9 @@
     <div class="marks" id="marks" hidden><span id="marks-row" aria-hidden="true"></span><b id="marks-text"></b></div>
     <p class="hush" lang="en">Slab</p>
     <h1 id="title">종이로 만든 북촌</h1>
-    <p id="line"></p>
+    <p id="line">기와지붕과 궁 담장이 이어지는 동네예요. 건물 높이는 크기로 어림하고 보기 좋게 키워서 실제와 달라요.</p>
   </header>
+  <script>if (window.early !== 'bukchon') document.getElementById('title').textContent = document.getElementById('line').textContent = ''</script>
   <button class="reset" id="home" type="button">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.600-5.700"/><path d="M6.500 2.800v3.900h3.900"/></svg>
     <span>처음 각도</span>

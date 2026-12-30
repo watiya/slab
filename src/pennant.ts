@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { uniforms } from './paper'
 
-const FONT = '720 92px "Slab Sans", Pretendard, "Apple SD Gothic Neo", sans-serif'
+export const FONT = '720 92px "Slab Sans", Pretendard, "Apple SD Gothic Neo", sans-serif'
 const TALL = 160 // 깃발 천의 캔버스 높이
 
 export type Pennant = { group: THREE.Group; at: THREE.Vector3; wide: number; dispose(): void }

@@ -12,7 +12,11 @@ import { loadSeen, nextUnseen, saveSeen, seenText, stamp } from './seen'
 import { Stage, type Box, type Sign, type Tap } from './scene'
 import { setTone, toned, TONES, type Tone } from './tones'
 import { REGIONS, TOWNS, type Town, type TownId } from './towns'
+import { FONT as FLAG_FONT } from './pennant'
 import { record, videoType } from './video'
+
+/** 동네 자료의 내용 지문. 자료가 바뀌면 주소도 바뀌어, 폰에 오래 둬도 옛 자료가 섞이지 않는다 */
+declare const __DATA_V__: string
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
@@ -55,7 +59,7 @@ const cache = new Map<TownId, Promise<Raw>>()
 function data(id: TownId) {
   let p = cache.get(id)
   if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}data/${id}.json`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Raw> })
+    p = fetch(`${import.meta.env.BASE_URL}data/${id}.json?v=${__DATA_V__}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Raw> })
     p.catch(() => cache.delete(id))
     cache.set(id, p)
   }
@@ -84,7 +88,7 @@ async function openTown(town: Town, keep = true) {
     stage.setModel(model, town, state.season, !shown && !calm.matches)
     shown = town
     metres = raw.half / 1000
-    if (!quiz) stage.setFlags(flagsOf(town.id))
+    if (!quiz) plantFlags(flagsOf(town.id))
     marks = raw.marks.map(([name, x, y]) => ({ name, x, y }))
     showNames()
     clearHead()
@@ -351,12 +355,20 @@ async function saveVideo() {
 
 // 깃발
 let mine = (() => { try { return loadFlags(localStorage) } catch { return {} } })()
+let flagging = 0
+/** 깃발을 꽂는다. 드문 글자는 글꼴이 늦게 오니 받은 뒤 한 번 더 그린다 */
+function plantFlags(list: Flag[]) {
+  const my = ++flagging
+  stage?.setFlags(list)
+  const text = list.map((f) => f.name).join('')
+  if (text && !document.fonts.check(FLAG_FONT, text)) void document.fonts.load(FLAG_FONT, text).then(() => { if (my === flagging) stage?.setFlags(list) }, () => {})
+}
 const flagsOf = (id: TownId) => merge(mine[id] ?? [], id === sent.town ? sent.flags ?? [] : [])
 function changeFlags(list: Flag[]) {
   const id = state.town.id
   mine[id] = list.filter((f) => !f.got)
   if (id === sent.town) sent.flags = list.filter((f) => f.got)
-  stage?.setFlags(list)
+  plantFlags(list)
   let kept = false
   try { kept = saveFlags(localStorage, mine) } catch { /* 저장소가 막힌 브라우저 */ }
   return kept
@@ -368,7 +380,7 @@ addEventListener('storage', (e) => {
   mine = loadFlags(localStorage)
   if (!shown || quiz) return
   closeCard()
-  stage?.setFlags(flagsOf(shown.id))
+  plantFlags(flagsOf(shown.id))
 })
 
 // 이름표

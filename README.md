@@ -23,6 +23,7 @@ pnpm build    # 타입 검사와 빌드
 pnpm data     # data/raw 에서 public/data 다시 만들기
 pnpm thumbs   # 동네 고르는 판의 작은 그림 다시 찍기(먼저 pnpm build)
 pnpm og       # 링크 미리보기 그림 다시 찍기(먼저 pnpm build)
+pnpm font     # 글꼴을 처음 받을 글자와 나머지로 나누기(새 문구에 드문 글자가 있어 테스트가 실패할 때, uv 필요)
 ```
 
 ## 라이선스

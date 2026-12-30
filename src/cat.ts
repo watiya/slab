@@ -43,8 +43,15 @@ export function perch(id: string, roofs: readonly Roof[], yard: readonly Perch[]
   const [low, land] = [order(flat(9), 1), order(yard, 2)]
   // 열에 여섯은 지붕, 넷은 빈터에서 먼저 찾는다
   const all = [...(hash(s, 3) < 0.6 ? [...low, ...land] : [...land, ...low]), ...order(flat(40), 4)]
-  const seen = all.map((q) => [sight(q, roofs), q] as const)
-  return (seen.find(([n]) => n >= 6) ?? [...seen].sort((a, b) => b[0] - a[0])[0])?.[1] ?? yard[0] ?? null
+  // 여섯 쪽에서 보이는 첫 자리에서 멈추고, 없으면 가장 잘 보이는 자리
+  let best: Perch | null = null
+  let most = -1
+  for (const q of all) {
+    const n = sight(q, roofs)
+    if (n >= 6) return q
+    if (n > most) { most = n; best = q }
+  }
+  return best ?? yard[0] ?? null
 }
 
 /** 앉은 고양이. +z 를 보고, 발밑이 0 이고 귀 끝이 3 남짓 */
