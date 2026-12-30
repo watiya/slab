@@ -689,6 +689,8 @@ query.addEventListener('keydown', (e) => {
 })
 $('find-clear').addEventListener('click', () => { query.value = ''; showFound(); query.focus() })
 const keep = $('keep')
+// 여는 순간 자리가 튀지 않게 펼치기 전에 정한다
+keep.addEventListener('beforetoggle', () => { $('kit').hidden = state.town.id !== 'marine' })
 keep.addEventListener('toggle', (e) => {
   const open = (e as ToggleEvent).newState === 'open'
   save.setAttribute('aria-expanded', String(open))
@@ -939,6 +941,21 @@ bench.addEventListener('change', (e) => {
 })
 hourInput.addEventListener('input', () => { const h = Number(hourInput.value); stage?.stop(); setHour(h) })
 save.addEventListener('click', (e) => { if (isBusy()) e.preventDefault() })
+// 미니도시 키트(베타)는 scripts/kit.mjs 가 미리 만들어 둔 PDF 를 내려받는다
+$('kit').addEventListener('click', async () => {
+  keep.hidePopover()
+  if (isBusy()) return
+  busy(true, '받는 중')
+  try {
+    const r = await fetch('/kit/marine.pdf')
+    // 파일이 없으면 첫 화면(html)이 대신 올 수 있다
+    if (!r.ok || !r.headers.get('content-type')?.includes('pdf')) throw new Error('kit')
+    download(await r.blob(), 'Slab-마린시티-미니도시-키트-베타.pdf')
+    say('미니도시 키트를 저장했어요. 배율 100%로 인쇄해 주세요.')
+  } catch {
+    say('키트를 저장하지 못했어요. 다시 눌러 주세요.')
+  } finally { busy(false) }
+})
 for (const b of keep.querySelectorAll<HTMLElement>('[data-save]')) b.addEventListener('click', () => {
   keep.hidePopover()
   const k = b.dataset.save!
