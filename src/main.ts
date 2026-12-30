@@ -23,9 +23,7 @@ declare const __DATA_V__: string
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
-const SEASONS: Record<Season, { name: string; pick: string }> = {
-  spring: { name: '봄', pick: '#fde7ec' }, summer: { name: '여름', pick: '#e3f1dc' }, autumn: { name: '가을', pick: '#fde9d8' }, winter: { name: '겨울', pick: '#dfecf6' },
-}
+const SEASONS: Record<Season, { name: string }> = { spring: { name: '봄' }, summer: { name: '여름' }, autumn: { name: '가을' }, winter: { name: '겨울' } }
 // 동네 맞히기를 하다 새로 고쳤으면 치워 둔 주소부터 되돌린다
 if (typeof history.state?.slab === 'string') history.replaceState(null, '', history.state.slab)
 const sent = fromUrl(location)
@@ -128,7 +126,9 @@ function paintText() {
   const { town, hour, season } = state
   if (quiz) paintHead(quiz)
   else { $('title').textContent = `종이로 만든 ${town.name}`; $('line').textContent = town.line }
-  $('town-name').textContent = quiz ? '' : town.name
+  const name = $('town-name')
+  name.replaceChildren(...quiz ? [] : foldable(town.name))
+  name.classList.toggle('long', town.name.replace(/\s/g, '').length > 5)
   for (const b of document.querySelectorAll<HTMLElement>('[data-town]')) b.setAttribute('aria-current', String(!quiz && b.dataset.town === town.id))
   const L = lightAt(hour)
   const s = Math.sin((L.up * Math.PI) / 180) * L.sunI
@@ -139,42 +139,28 @@ function paintText() {
   const root = document.documentElement.style
   // 해질녘처럼 중간 밝기에서는 순수한 검정과 흰색이라야 4.5:1 을 넘는다
   root.setProperty('--on-desk', lum > 0.179 ? (lum < 0.28 ? '#000' : '#101216') : (lum > 0.12 ? '#fff' : '#fffdf8'))
+  root.setProperty('--halo', lum > 0.179 ? '#fff' : '#0b1020')
   root.setProperty('--desk', `#${desk.getHexString()}`)
   document.querySelector('meta[name=theme-color]')!.setAttribute('content', `#${desk.getHexString()}`)
   root.setProperty('--mount', mountOf(town))
-  root.setProperty('--pick', SEASONS[season].pick)
-
-  // 시각 막대: 하늘 색지와 산 두 겹, 해나 달
-  // 한밤에는 달이 다시 새벽 자리로 돌아간다
-  const t = hour > HOURS.max ? 1 - (hour - HOURS.max) / 5 : (hour - HOURS.min) / (HOURS.max - HOURS.min)
-  const sky = mix(SKY, hour)
-  root.setProperty('--sky', sky[0]); root.setProperty('--hill1', sky[1]); root.setProperty('--hill2', sky[2]); root.setProperty('--orb', sky[3])
-  const day = hour >= 5.75 && hour <= 19.25
-  const k = day ? (hour - 5.75) / 13.5 : hour < 5.75 ? 0.6 : Math.min(0.6, (hour - 19.25) / 9.5)
-  const orb = $('orb')
-  orb.classList.toggle('moon', !day)
-  orb.style.transform = `translate(calc(22px + ${t} * (var(--sky-w, 300px) - 44px)), ${26 - Math.sin(k * Math.PI) * 13}px)`
+  root.setProperty('--orb', orbAt(hour))
   $('part').textContent = partOfDay(hour)
   if (touring) { $('tour-town').textContent = town.name; $('tour-credit').textContent = `${SEASONS[season].name} ${partOfDay(hour)}, © OpenStreetMap 기여자` }
   $('clock').textContent = clock(hour)
   $('strip-town').textContent = town.name
   $('strip-when').textContent = `${SEASONS[season].name} ${partOfDay(hour)}`
-  paintMore()
   hourInput.setAttribute('aria-valuetext', `${partOfDay(hour)}, ${clock(hour)}`)
 }
-const SKY: [number, string[]][] = [
-  [5, ['#39478a', '#2f3b74', '#232c5a', '#f4ecd2']], [6.2, ['#f7b8a4', '#c98a98', '#8f6a8c', '#ff8f5c']], [8, ['#cfe8f2', '#a8cdb0', '#74a987', '#ffc94d']],
-  [13, ['#b7e0f2', '#8fc39c', '#5e9a77', '#ffd23f']], [16.5, ['#f6e0b0', '#c3b981', '#8f9a66', '#ffb43a']], [18.3, ['#ff9d6b', '#c96a62', '#8b4a62', '#fff0c2']],
-  [19.5, ['#6b5a9c', '#4d4480', '#372f63', '#f4ecd2']], [21, ['#2c3a78', '#232f64', '#19224b', '#f4ecd2']], [24, ['#1f2a5c', '#19224c', '#121938', '#f4ecd2']], [29, ['#39478a', '#2f3b74', '#232c5a', '#f4ecd2']],
-]
-function mix(keys: [number, string[]][], h: number) {
-  const i = Math.max(1, keys.findIndex((k) => k[0] >= h))
-  const [a, b] = [keys[i - 1], keys[i]]
-  const t = (h - a[0]) / (b[0] - a[0])
-  return a[1].map((c, j) => `#${new THREE.Color(c).lerp(new THREE.Color(b[1][j]), t).getHexString()}`)
+/** 시각 막대 손잡이의 색: 아침 해, 한낮, 지는 해, 달 */
+const ORB: [number, string][] = [[5, '#f4ecd2'], [6.2, '#ff8f5c'], [8, '#ffc94d'], [13, '#ffd23f'], [16.5, '#ffb43a'], [18.3, '#fff0c2'], [19.5, '#f4ecd2'], [29, '#f4ecd2']]
+function orbAt(h: number) {
+  const i = Math.max(1, ORB.findIndex(([at]) => at >= h))
+  const [a, b] = [ORB[i - 1], ORB[i]]
+  return `#${new THREE.Color(a[1]).lerp(new THREE.Color(b[1]), (h - a[0]) / (b[0] - a[0])).getHexString()}`
 }
 
-function showHour(h: number) { state.hour = h; hourInput.value = String(Math.min(h, HOURS.max)); paintText() }
+/** 한밤에는 손잡이가 다시 새벽 자리로 돌아간다 */
+function showHour(h: number) { state.hour = h; hourInput.value = String(h > HOURS.max ? HOURS.max - ((h - HOURS.max) / 5) * (HOURS.max - HOURS.min) : h); paintText() }
 function setHour(h: number) { showHour(h); stage?.setHour(h) }
 const mountOf = (t: Town) => `#${toned(t.mount, state.tone).getHexString()}`
 function changeTone(t: Tone) { state.tone = t; setTone(t); paintPaper(); paintText(); stage?.touch() }
@@ -185,13 +171,19 @@ function setSeason(s: Season) { state.season = s; paintText(); stage?.setSeason(
 let aside = { left: 0, top: 0 }
 /** 첫 각도에서 끌거나 확대했는지. 그때는 창 크기가 바뀌어도 자리를 새로 잡지 않는다 */
 let moved = false
+/** 모형을 글 아래에 두는 좁은 화면. 눕힌 폰은 좁아도 글 옆에 둔다 */
+const narrow = () => innerWidth <= 720 && !(innerWidth > 620 && innerHeight <= 560)
 /** 줄이지 않고 옆으로 비켜 보고, 모자라면 조금씩 내린다. 꼭 필요한 만큼만 옮긴다 */
 function clearHead() {
   aside = { left: 0, top: 0 }
   moved = false
-  if (!stage || innerWidth <= 720 || innerWidth < innerHeight) { layout(); return }
-  const hits = (els: HTMLElement[]) => els.some((el) => el.offsetWidth && stage!.covers(el.getBoundingClientRect()))
+  if (!stage || narrow() || innerWidth < innerHeight) { layout(); return }
   const [head, ...rest] = onDesk
+  // 맞히기의 안내 글은 모형 모서리에 닿지 않게 조금 더 띄운다
+  const hits = (els: HTMLElement[]) => els.some((el) => {
+    const [b, gap] = [el.getBoundingClientRect(), quiz && el === head ? 16 : 0]
+    return el.offsetWidth && stage!.covers({ left: b.left - gap, top: b.top, right: b.right + gap, bottom: b.bottom + gap })
+  })
   const put = (left: number, top: number) => { aside = { left, top }; layout(); return !hits([head]) }
   if (put(0, 0)) return
   for (let top = 0; top <= innerHeight * 0.09; top += 8) {
@@ -214,10 +206,9 @@ function boardWidth() {
 
 function layout() {
   const [w, h] = [innerWidth, innerHeight]
+  document.documentElement.style.setProperty('--bench', `${bench.offsetHeight}px`)
   const b = bench.offsetHeight + 7
-  document.documentElement.style.setProperty('--bench', `${b}px`)
-  document.documentElement.style.setProperty('--sky-w', `${$('sky').clientWidth}px`)
-  const phone = w <= 720
+  const phone = narrow()
   const side = phone ? 8 : 40
   // 낮은 가로 화면에서는 안내 글이 빠지니 그만큼 모형에 준다
   const low = !phone && h <= 560
@@ -232,12 +223,7 @@ function layout() {
 
 // 폰에서는 계절, 이름표, 종이, 지금을 한 줄로 접어 두고, 골목을 걷는 동안에는 도구를 한 줄만 남긴다
 const [more, strip] = [$('more'), $('strip')]
-function unfold(on: boolean) { bench.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); $('more-label').textContent = on ? '접기' : '꾸미기'; paintMore() }
-/** 접힌 단추의 그림은 지금 고른 계절, 펼치면 아래 꺾쇠 */
-function paintMore() {
-  const open = $('more').getAttribute('aria-expanded') === 'true'
-  $('more-icon').innerHTML = open ? '<path d="m7 11 7 7 7-7"/>' : document.querySelector(`input[name=season][value=${state.season}] + span svg`)!.innerHTML.replace(/ id="\w+"/g, '')
-}
+function unfold(on: boolean) { bench.classList.toggle('open', on); more.setAttribute('aria-expanded', String(on)); $('more-label').textContent = more.title = on ? '접기' : '꾸미기' }
 function unroll(on: boolean) { bench.classList.toggle('unrolled', on); strip.setAttribute('aria-expanded', String(on)); $('strip-label').textContent = on ? '도구 접기' : '도구 펼치기' }
 more.addEventListener('click', () => { unfold(more.getAttribute('aria-expanded') !== 'true'); layout() })
 strip.addEventListener('click', () => { unroll(strip.getAttribute('aria-expanded') !== 'true'); layout() })
@@ -358,6 +344,7 @@ async function saveVideo() {
   document.body.classList.add('filming')
   $('film').hidden = false
   bench.inert = true
+  hourInput.step = 'any'
   $('film-stop').focus()
   layout()
   try {
@@ -376,6 +363,7 @@ async function saveVideo() {
     if (document.activeElement === $('film-stop')) save.focus()
     $('film').hidden = true
     busy(false)
+    hourInput.step = '0.25'
     setHour(hour)
     layout()
   }
@@ -506,10 +494,14 @@ tag.addEventListener('click', () => { const t = aim; if (!t || isBusy()) return;
 // 건물을 누르면 나오는 쪽지
 const card = $('card')
 let tapped: Tap | null = null
+/** 고른 탑을 이루는 조각들의 지붕 모서리 */
+let tower: THREE.Vector3[] = []
 function openCard(t: Tap) {
   // 문제를 푸는 동안에는 높이만 알려 준다
   if (quiz && !t.spot) { closeCard(); return }
   tapped = t
+  tower = pile(t)
+  card.dataset.side = ''
   const f = t.flag >= 0 ? flagsOf(state.town.id)[t.flag] : null
   const about = !quiz && !f && t.spot && facts ? called(facts, t.spot.no, state.town.name, t.spot.name, t.spot.height, !!state.town.nation) : null
   $('card-title').textContent = f ? f.name : about ? about.title : asking() ? '이 건물' : t.spot ? t.spot.name || '이름 없는 건물' : '이 자리'
@@ -533,20 +525,62 @@ function openCard(t: Tap) {
   tell([$('card-title').textContent, line.replace(/\.$/, ''), ...(about?.facts ?? []).map(({ label, value }) => `${label} ${value}`)].filter(Boolean).join('. '))
 }
 function closeCard() { tapped = null; card.hidden = true }
+/** 자료의 자리(10cm)를 모형의 지붕 위 한 점으로 */
+const seat = (x: number, y: number) => { const [u, v] = [x / (metres * 10), -y / (metres * 10)]; return new THREE.Vector3(u, stage!.roof(u, -v), v) }
+/** 여러 조각으로 쌓은 탑은 누른 층만이 아니라 높은 조각을 모두 두른다. 이름이 같은 낮은 기단은 뺀다 */
+function pile(t: Tap): THREE.Vector3[] {
+  if (!t.spot?.name || !facts) return []
+  const { name, height } = t.spot
+  return facts.buildings.flatMap((b) => {
+    if (b.at(-1) !== name || Number(b[0]) / 10 < height / 2) return []
+    const ring = (b[4] as number[][])[0]
+    const [xs, ys] = [0, 1].map((k) => ring.filter((_, i) => i % 2 === k))
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    if (Math.hypot((x0 + x1) / 2 - t.x, (y0 + y1) / 2 - t.y) > 1200) return []
+    const { y } = seat((x0 + x1) / 2, (y0 + y1) / 2)
+    return xs.map((x, i) => new THREE.Vector3(x / (metres * 10), y, -ys[i] / (metres * 10)))
+  })
+}
+/** 고른 건물이 화면에서 차지하는 네모. 깃발이나 빈 자리는 누른 점 둘레 */
+function footprint(t: Tap): Box {
+  const p = stage!.project(t.at)
+  const dots = [p]
+  if (t.spot) {
+    const { ring, h, rise, tip = 0 } = t.spot.solid
+    for (const [x, z] of ring) for (const y of [0, h + rise + tip]) dots.push(stage!.project(new THREE.Vector3(x, y, -z)))
+    for (const at of tower) dots.push(stage!.project(at))
+  }
+  const [xs, ys] = [dots.map((d) => d.x), dots.map((d) => d.y)]
+  const [side, up] = t.spot ? [4, 4] : t.flag >= 0 ? [24, 44] : [14, 14]
+  return { left: Math.min(...xs) - side, top: Math.min(...ys) - up, right: Math.max(...xs) + side, bottom: Math.max(...ys) + 4 }
+}
+const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+/** 쪽지는 고른 건물을 덮지 않는 쪽에 둔다. 위, 오른쪽, 왼쪽, 아래 순으로 보고 가장 덜 겹치는 자리 */
 function placeCard() {
   if (!tapped || !stage) return
   const p = stage.project(tapped.at)
-  const [w, h] = [card.offsetWidth, card.offsetHeight]
-  const top = p.y - h - 16
-  const below = top < 12
-  const x = Math.min(innerWidth - w - 12, Math.max(12, p.x - w / 2))
-  // 도구판과 그 위 오른쪽의 출처는 가리지 않는다
-  const y = Math.max(8, Math.min(below ? p.y + 16 : top, innerHeight - bench.offsetHeight - h - (x + w + 8 > onDesk[2].offsetLeft ? 54 : 20)))
-  card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
-  card.style.setProperty('--tip', `${Math.round(Math.min(w - 22, Math.max(22, p.x - x)))}px`)
-  card.classList.toggle('below', below)
-  // 자리가 밀려 건물을 가리킬 수 없으면 꼬리를 뺀다
-  card.classList.toggle('loose', y < (below ? p.y + 16 : top) - 8 || p.x < x || p.x > x + w)
+  const r = footprint(tapped)
+  const [w, h, gap] = [card.offsetWidth, card.offsetHeight, 14]
+  const texts = [onDesk[0], $('home'), $('quiz-quit')].filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect())
+  const [mid, tall] = [Math.min(r.right, Math.max(r.left, p.x)), Math.min(r.bottom, Math.max(r.top, p.y))]
+  const sides: [string, number, number][] = [['above', mid - w / 2, r.top - gap - h], ['east', r.right + gap, tall - h / 2], ['west', r.left - gap - w, tall - h / 2], ['below', mid - w / 2, r.bottom + gap]]
+  const spots = sides.map(([side, x0, y0], i) => {
+    const x = Math.min(innerWidth - w - 12, Math.max(12, x0))
+    // 도구와 그 위 오른쪽의 출처는 가리지 않는다
+    const y = Math.max(8, Math.min(y0, innerHeight - bench.offsetHeight - h - (x + w + 8 > onDesk[2].offsetLeft ? 54 : 20)))
+    const box = { left: x, top: y, right: x + w, bottom: y + h }
+    // 돌리는 동안 이쪽저쪽으로 튀지 않게 지금 쪽을 조금 더 쳐 준다
+    const cost = overlap(box, r) * 60 + texts.reduce((n, b) => n + overlap(box, b), 0) + i * 300 - (card.dataset.side === side ? 6000 : 0)
+    const upright = side === 'above' || side === 'below'
+    // 자리가 밀려 건물을 가리킬 수 없으면 꼬리를 뺀다
+    const loose = Math.abs(upright ? y - y0 : x - x0) > 8 || (upright ? mid < x || mid > x + w : tall < y || tall > y + h)
+    return { side, x, y, cost, loose, tip: upright ? Math.min(w - 22, Math.max(22, mid - x)) : Math.min(h - 22, Math.max(22, tall - y)) }
+  })
+  const best = spots.reduce((a, b) => (b.cost < a.cost ? b : a))
+  card.style.transform = `translate(${Math.round(best.x)}px, ${Math.round(best.y)}px)`
+  card.style.setProperty('--tip', `${Math.round(best.tip)}px`)
+  card.dataset.side = best.side
+  card.classList.toggle('loose', best.loose)
 }
 $('plant').addEventListener('click', () => {
   if ((mine[state.town.id] ?? []).length >= FLAGS) { say(`깃발은 한 동네에 ${FLAGS}개까지 꽂을 수 있어요. 하나를 뽑고 다시 꽂아 주세요.`); return }
@@ -649,7 +683,6 @@ const sameSpot = (a: Tap, b: Tap) => a.flag === b.flag && (a.flag >= 0 || (a.spo
 function reach(): { x: number; y: number; get: () => Tap | null }[] {
   if (!stage || !facts) return []
   const s = stage
-  const seat = (x: number, y: number) => { const [u, v] = [x / (metres * 10), -y / (metres * 10)]; return new THREE.Vector3(u, s.roof(u, -v), v) }
   const flags = flagsOf(state.town.id).map((f, flag) => { const at = seat(f.x, f.y); return { ...s.project(at), get: (): Tap | null => ({ x: f.x, y: f.y, at, spot: null, flag }) } })
   const lots = standouts(facts, PICKABLE).map(({ name, at }) => {
     const top = seat(at[0], at[1])
@@ -689,7 +722,12 @@ function pickHere() {
 
 // 하루 보기
 const play = $('play')
-function playing(on: boolean) { play.setAttribute('aria-pressed', String(on)); $('play-label').textContent = on ? '멈추기' : '하루 보기' }
+function playing(on: boolean) {
+  play.setAttribute('aria-pressed', String(on))
+  $('play-label').textContent = play.title = on ? '멈추기' : '하루 보기'
+  // 흐르는 동안에는 손잡이가 15분씩 튀지 않게
+  hourInput.step = on ? 'any' : '0.25'
+}
 play.addEventListener('click', () => {
   if (!stage || !shown || filming) return
   if (stage.playing) { stage.stop(); return }
@@ -986,6 +1024,7 @@ function startQuiz() {
   quiz = { questions: drawQuiz(TOWNS.filter((t) => t !== before.town && t.region !== '모아 보기' && !skip.includes(t)), Math.random, alike), at: 0, picks: [], since: 0, before }
   // 주소와 제목에도 동네 이름이 있으니 잠깐 치운다. 새로 고쳐도 되돌릴 수 있게 기록에 맡긴다
   showAddress()
+  unfold(false)
   document.body.classList.add('quizzing')
   for (const id of ['picks', 'marks', 'quiz-quit']) $(id).hidden = false
   showQuestion()
@@ -1045,6 +1084,12 @@ function paintHead(q: Quiz) {
   $('title').textContent = over ? scoreText(q.picks.filter((_, i) => isRight(q, i)).length) : done ? answer.name : '여기는 어디일까요?'
   $('line').textContent = over ? (missed(q).length ? '틀린 동네를 아래에 모았어요.' : '하나도 놓치지 않았어요.') : done ? firstSentence(answer.line) : askLine(q.questions[q.at].alike)
 }
+/** 띄어쓰기 없는 긴 이름이 좁은 단추에서 줄을 바꿀 자리 */
+const FOLDS = '상트|페테르|부르크 노이슈반|슈타인 로텐|부르크 잘츠|부르크 체스키|크룸로프 쿠알라|룸푸르 샌프란|시스코 타임스|스퀘어 압구정|로데오 올림픽|공원 암스|테르담 바르셀|로나 부다|페스트 두브로브|니크 기요미즈|데라 잔세|스칸스 앙코르|와트 시라|카와고 치첸|이트사'.split(' ')
+function foldable(name: string): (string | HTMLElement)[] {
+  const parts = FOLDS.find((f) => f.replaceAll('|', '') === name)?.split('|') ?? [name]
+  return parts.flatMap((part, i) => i ? [document.createElement('wbr'), part] : [part])
+}
 /** 도구판 첫 자리: 보기 넷, 고른 뒤에는 정답과 다음, 끝나면 다시와 나가기 */
 function renderPicks() {
   if (!quiz) return
@@ -1053,7 +1098,7 @@ function renderPicks() {
   const over = q.at >= ROUNDS
   const button = (label: string, kind: string, go: () => void) => {
     const b = document.createElement('button')
-    b.type = 'button'; b.className = kind; b.textContent = label
+    b.type = 'button'; b.className = kind; b.append(...foldable(label))
     // 두 번 누른 것이 바뀐 단추에 닿지 않게 잠깐 쉰다
     b.addEventListener('click', () => { if (performance.now() - q.since > 350) go() })
     return b
@@ -1062,7 +1107,7 @@ function renderPicks() {
     const p = document.createElement('p')
     p.className = right ? 'right' : 'wrong'
     p.innerHTML = `<small>${icon(right ? ICON.right : ICON.wrong)}${right ? '정답' : '고른 답'}</small><b></b>`
-    p.querySelector('b')!.textContent = t.name
+    p.querySelector('b')!.append(...foldable(t.name))
     return p
   }
   document.body.classList.toggle('scored', over)
@@ -1090,7 +1135,7 @@ function renderPicks() {
     const img = document.createElement('img')
     img.src = `${import.meta.env.BASE_URL}thumbs/${t.id}.webp`; img.alt = ''; img.width = 360; img.height = 270
     img.style.background = t.desk
-    li.append(img, t.name)
+    li.append(img, ...foldable(t.name))
     return li
   }))
   paintPicks()
@@ -1206,7 +1251,7 @@ bench.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement
   if (t.name === 'season') setSeason(t.value as Season)
 })
-hourInput.addEventListener('input', () => { const h = Number(hourInput.value); stage?.stop(); setHour(h) })
+hourInput.addEventListener('input', () => { const h = Math.round(Number(hourInput.value) * 4) / 4; stage?.stop(); setHour(h) })
 save.addEventListener('click', (e) => { if (isBusy()) e.preventDefault() })
 // 미니도시 키트(베타)는 scripts/kit.mjs 가 미리 만들어 둔 PDF 를 내려받는다
 $('kit').addEventListener('click', async () => {

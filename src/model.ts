@@ -828,7 +828,10 @@ export function build(raw: Raw, town: Town, mat: THREE.Material, depth: THREE.Ma
       // 조각으로 나뉜 건물은 조각마다 이름이 다르게 적히기도 해서, 이름이 없으면 같은 자리의 다른 조각에서 찾는다
       const [cx, cz] = middle(b.p[0])
       const kin = b.name ? b : buildings.find((q) => q.name && inPoly(cx, cz, q.p))
-      return { no: b.id - seedBase, name: kin?.name ?? '', height: Math.max(b.real, kin?.real ?? 0), solid: solidOf(b) }
+      // 층층이 쌓은 탑은 한 층이 아니라 탑 전체의 높이를 말한다. 이름이 같고 위아래로 겹친 조각을 따라 모은다
+      const pile = new Set([b, ...(kin ? [kin] : [])])
+      if (kin) for (const a of pile) for (const q of buildings) if (q.name === kin.name && !pile.has(q) && (inPoly(...middle(a.p[0]), q.p) || inPoly(...middle(q.p[0]), a.p))) pile.add(q)
+      return { no: b.id - seedBase, name: kin?.name ?? '', height: Math.max(...[...pile].map((q) => q.real)), solid: solidOf(b) }
     },
     roof(x, z) {
       let h = 0.6

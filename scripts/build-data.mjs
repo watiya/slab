@@ -319,6 +319,9 @@ const WIDTH = { motorway: 24, trunk: 22, primary: 20, secondary: 16, tertiary: 1
 const GREEN = { grass: 'grass', greenery: 'grass', grassland: 'grass', garden: 'grass', park: 'park', wood: 'wood', forest: 'wood', shrubbery: 'wood', pitch: 'pitch', track: 'pitch', playground: 'pitch', sand: 'sand', beach: 'sand' }
 
 const num = (s) => (s === undefined ? NaN : parseFloat(String(s).split(';')[0]))
+/** 자료에 적는 고리(x,y,x,y..., 0.1m)를 점들로, 그리고 건물이 선 네모의 가운데(m) */
+const pairs = (f) => f.reduce((o, v, i) => (i % 2 ? o.at(-1).push(v) : o.push([v]), o), [])
+const heart = (b) => [0, 1].map((k) => { const l = b[4][0].filter((_, i) => i % 2 === k); return (Math.min(...l) + Math.max(...l)) / 20 })
 const called = (t) => (/[가-힣]/.test(t.name ?? '') ? t.name : t['name:ko'] ?? t.name) // 다른 나라 건물은 한글 이름이 있으면 그것을
 const area = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1] }, 0) / 2)
 const mid = (r) => { const n = r.length; return [r.reduce((s, p) => s + p[0], 0) / n, r.reduce((s, p) => s + p[1], 0) / n] }
@@ -785,7 +788,18 @@ for (const T of TOWNS) {
     const node = same.find((e) => e.type === 'node')
     const p = spots[0] ? mid(spots[0][0].slice(1)) : node ? xy(node) : null
     if (!p || Math.max(...p.map(Math.abs)) > h * 0.97) { console.log(`  이름표 없음: ${T.name} ${label}`); return [] }
-    return [[label, q(p[0]), q(p[1])]]
+    // 이름난 건물이 조각(building:part)으로만 들어오면 이름이 빠진다. 그 바닥 안에 선 조각에 이름표의 이름을 준다. 공원이나 시장처럼 터에 붙은 이름은 건물에 주지 않는다
+    const at = [q(p[0]), q(p[1])]
+    const own = same.filter(({ tags: t }) => t.building || t['building:part'] || t.historic === 'castle' || !t.landuse && !t.leisure && (t.natural ?? 'stone') === 'stone' && (t.man_made || t.historic || t.tourism === 'hotel'))
+    const on = buildings.filter((b) => inside(at, pairs(b[4][0])))
+    // 탑을 자료 대신 따로 돌려 세운 곳은 남은 조각이 아래채뿐이라 탑 이름을 주지 않는다
+    const spun = T.turns?.some(([x, y, r]) => Math.hypot(p[0] - x, p[1] - y) < r)
+    if (own.length && !spun && on.every((b) => b.length === 5)) {
+      const floors = own.flatMap((e) => (e.type === 'node' || e.type === 'relation' && !e.members ? [] : polys(e)))
+      const within = buildings.filter((b) => b.length === 5 && floors.some((f) => inside(heart(b), f[0]) && !f.slice(1).some((o) => inside(heart(b), o))))
+      for (const b of new Set([...on, ...within])) if (b[3] !== 'rock' || !T.rock && !T.castle) b.push(label)
+    }
+    return [[label, ...at]]
   })
   const crowns = buildings.flatMap((b, i) => (caps.has(b) ? [[i, ...caps.get(b)]] : []))
   if (T.rock) for (let i = trees.length; i--;) if (inside(trees[i].map((v) => v / 10), T.rock[1])) trees.splice(i, 1)
@@ -800,6 +814,8 @@ for (const T of TOWNS) {
 
 // 「키 재기」: 위에서 만든 동네의 이름난 높은 건물만 데려와 한 판에 같은 크기로 세운다. 자리와 공원은 지어낸 것이다
 // [동네, 가운데 x, y, 반지름(m), 이름, 새 자리 x, y]
+// 딸려 온 이웃 건물. 탑에 닿아 있어도 탑 이름으로 부르지 않는다
+const NEXT_DOOR = /Týnská fara|U Bílého jednorožce|U Černého slona|Şehzadeler Türbesi/
 const TALL = [
   ['taipei', 31, -93, 40, '타이베이101', -410, 385], ['kualalumpur', -79, 97, 95, '페트로나스트윈타워', -215, 385], ['dubai', -137, 79, 80, '부르즈할리파', 10, 385], ['jamsil', 150, 126, 50, '롯데월드타워', 215, 385], ['chicago', -321, -514, 60, '윌리스타워', 400, 385],
   ['hongkong', 131, 256, 45, '홍콩국제금융센터', -410, 140], ['haeundae', 543, -65, 45, '해운대엘시티', -205, 140], ['timessquare', 129, -179, 60, '뱅크오브아메리카타워', 0, 140], ['yeouido', -399, -66, 60, '파크원', 205, 140], ['london', -528, -157, 60, '더샤드', 410, 140],
@@ -814,7 +830,14 @@ const TALL = [
     const own = JSON.parse(readFileSync(`public/data/${id}.json`, 'utf8')).buildings.filter((b) => b[4][0].every((v, i) => Math.abs(v - (i % 2 ? cy : cx) * 10) < r * 10))
     const top = Math.max(...own.map((b) => b[0]))
     const move = (p) => p.map((v, i) => Math.round(v + (i % 2 ? Y - cy : X - cx) * 10))
-    buildings.push(...own.map((b) => [...b.slice(0, 4), b[4].map(move)]))
+    // 탑의 조각은 가장 높은 조각과 한가운데 조각에서 시작해 맞닿은 것을 따라 모은다. 떨어져 선 이웃은 이름 없이 둔다
+    const box = own.map((b) => [0, 1].flatMap((k) => { const l = b[4][0].filter((_, i) => i % 2 === k); return [Math.min(...l) - 3, Math.max(...l) + 3] }))
+    const mine = own.map((b) => !NEXT_DOOR.test(b[5] ?? '') && (b[0] === top || inside([cx * 10, cy * 10], pairs(b[4][0]))))
+    for (let more = true; more;) {
+      more = false
+      own.forEach((b, i) => { if (!mine[i] && !NEXT_DOOR.test(b[5] ?? '') && box.some((o, k) => mine[k] && o[0] < box[i][1] && o[1] > box[i][0] && o[2] < box[i][3] && o[3] > box[i][2])) mine[i] = more = true })
+    }
+    buildings.push(...own.map((b, i) => [...b.slice(0, 4), b[4].map(move), ...(mine[i] ? [label] : [])]))
     marks.push([`${label} ${Math.round(top / 10)}m`, X * 10, Y * 10])
     holes.push([round(X, Y, r + 6)])
   }
