@@ -713,7 +713,7 @@ const swatch = (tone: Tone) => {
     <path fill="${c('#f3dfc0')}" d="M56 36H48q-2 0-2 2v8z"/><path class="grain" filter="url(#paper-grain)" d="M0 2q0-2 2-2h52q2 0 2 2v34L46 46H2q-2 0-2-2z"/></svg>`
 }
 $('papers-list').insertAdjacentHTML('beforeend', `<svg width="0" height="0" aria-hidden="true"><filter id="paper-lift" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx=".8" dy="1" stdDeviation=".7" flood-color="#1f1d1a" flood-opacity=".28"/></filter><filter id="paper-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9 1.3" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .2  0 0 0 0 .15  0 0 0 0 .1  0 .8 0 0 -.34"/><feComposite in2="SourceGraphic" operator="in"/></filter></svg>`
-  + (Object.keys(TONES) as Tone[]).map((t) => `<label><input type="radio" name="tone" value="${t}" autocomplete="off"><span><i>${swatch(t)}${icon('<path d="m6 12.500 4 4 8-9"/>')}</i><b>${TONES[t].name}</b></span></label>`).join(''))
+  + (Object.keys(TONES) as Tone[]).map((t) => `<label><input type="radio" name="tone" value="${t}" autocomplete="off"><span><i>${swatch(t)}</i><b>${TONES[t].name}</b></span></label>`).join(''))
 /** 도구판 단추의 두 장과 이름, 판의 고른 표시를 지금 종이에 맞춘다 */
 function paintPaper() {
   $('paper').style.setProperty('--under', `#${toned('#d0694a', state.tone).getHexString()}`)
@@ -981,8 +981,10 @@ if (!videoType()) document.querySelector<HTMLElement>('[data-save=video]')!.hidd
 $('retry').addEventListener('click', () => { void openTown(state.town); canvas.focus() })
 $('home').addEventListener('click', () => { stage?.home(); clearHead() })
 
+// 아이폰 사파리는 손가락을 듣는 곳이 있어야 누른 모양(:active)을 그린다
+document.addEventListener('touchstart', () => {}, { passive: true })
 const hint = $('hint')
-hint.textContent = matchMedia('(pointer: coarse)').matches ? '끌어서 돌리고, 두 손가락으로 확대해요' : '끌어서 돌리고, 휠로 확대해요'
+hint.textContent = matchMedia('(pointer: coarse)').matches ? '끌어서 돌리고, 두\u00a0손가락으로 확대해요' : '끌어서 돌리고, 휠로 확대해요'
 const seen = () => { moved = true; hint.classList.add('gone') }
 canvas.addEventListener('pointerdown', seen)
 canvas.addEventListener('wheel', seen, { passive: true })
