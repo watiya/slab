@@ -33,7 +33,7 @@ if (!history.state || !history.state.slab) {
 </head>
 <body>
 <main>
-  <canvas id="stage" class="swap" tabindex="0" role="application" aria-label="Slab 종이 모형. 화살표 키로 돌리고 더하기, 빼기 키로 확대해요."></canvas>
+  <canvas id="stage" class="swap" tabindex="0" role="application" aria-label="Slab 종이 모형. 화살표 키로 돌리고 더하기, 빼기 키로 확대해요. 시프트와 좌우 화살표 키로 건물을 차례로 고르고, 엔터 키로 쪽지에 들어가요."></canvas>
 
   <header class="head">
     <div class="marks" id="marks" hidden><span id="marks-row" aria-hidden="true"></span><b id="marks-text"></b></div>
@@ -143,7 +143,7 @@ if (!history.state || !history.state.slab) {
     <button class="shut" id="card-close" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button>
   </section>
 
-  <section class="album" id="album" popover aria-label="동네 고르기">
+  <section class="album" id="album" popover role="dialog" aria-label="동네 고르기">
     <header>
       <div class="album-name"><h2>종이 동네 <span id="town-count"></span></h2><p id="seen-text"></p></div>
       <div class="album-find" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 4.800 4.800"/></svg><input id="find" type="search" placeholder="동네나 나라 이름, 초성" aria-label="동네 찾기" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button class="shut" id="find-clear" type="button" aria-label="찾는 글 지우기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.500 6.500 11 11m0-11-11 11"/></svg></button></div>

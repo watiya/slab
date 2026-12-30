@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import './style.css'
-import { called } from './called'
+import { called, standouts } from './called'
 import { find, near } from './find'
 import { clock, HOURS, lightAt, nowIn, partOfDay, type Season } from './light'
 import { clean, FLAG_KEY, FLAGS, fromUrl, loadFlags, merge, saveFlags, toPath, type Flag } from './link'
@@ -99,6 +99,8 @@ async function openTown(town: Town, keep = true) {
     marks = raw.marks.map(([name, x, y]) => ({ name, x, y }))
     showNames()
     clearHead()
+    // 첫 화면은 제목이 읽히고, 맞히기와 틀어 두기는 저마다 알린다
+    if (my > 1 && !quiz && !touring) tell(`${town.name}. ${town.line}`)
     save.disabled = false
     if (keep && !quiz) markSeen(town)
   } catch (e) {
@@ -280,7 +282,9 @@ function download(blob: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
 }
-const say = (text: string) => { $('say').textContent = text; const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true }, 3200) }
+/** 화면에는 띄우지 않고 화면 읽기 프로그램에만 알린다 */
+const tell = (text: string) => { $('say').textContent = text }
+const say = (text: string) => { tell(text); const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true }, 3200) }
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 /** 건물 한 채를 오려 붙이는 A4 도안으로 */
 async function saveCutout(t: Tap) {
@@ -526,6 +530,7 @@ function openCard(t: Tap) {
   $('plant-form').hidden = true
   card.hidden = false
   placeCard()
+  tell([$('card-title').textContent, line.replace(/\.$/, ''), ...(about?.facts ?? []).map(({ label, value }) => `${label} ${value}`)].filter(Boolean).join('. '))
 }
 function closeCard() { tapped = null; card.hidden = true }
 function placeCard() {
@@ -536,7 +541,7 @@ function placeCard() {
   const below = top < 12
   const x = Math.min(innerWidth - w - 12, Math.max(12, p.x - w / 2))
   // 도구판과 그 위 오른쪽의 출처는 가리지 않는다
-  const y = Math.min(below ? p.y + 16 : top, innerHeight - bench.offsetHeight - h - (x + w + 8 > onDesk[2].offsetLeft ? 54 : 20))
+  const y = Math.max(8, Math.min(below ? p.y + 16 : top, innerHeight - bench.offsetHeight - h - (x + w + 8 > onDesk[2].offsetLeft ? 54 : 20)))
   card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   card.style.setProperty('--tip', `${Math.round(Math.min(w - 22, Math.max(22, p.x - x)))}px`)
   card.classList.toggle('below', below)
@@ -638,6 +643,50 @@ function tapAt(x: number, y: number) {
   if (t?.cat) meetCat(); else if (t) openCard(t); else closeCard()
 }
 
+// 키보드로 건물 고르기. 지금 각도에서 보이는 깃발과 건물을 화면 왼쪽부터 차례로 짚는다
+const PICKABLE = 40
+const sameSpot = (a: Tap, b: Tap) => a.flag === b.flag && (a.flag >= 0 || (a.spot?.name ? a.spot.name === b.spot?.name : a.spot?.no === b.spot?.no))
+function reach(): { x: number; y: number; get: () => Tap | null }[] {
+  if (!stage || !facts) return []
+  const s = stage
+  const seat = (x: number, y: number) => { const [u, v] = [x / (metres * 10), -y / (metres * 10)]; return new THREE.Vector3(u, s.roof(u, -v), v) }
+  const flags = flagsOf(state.town.id).map((f, flag) => { const at = seat(f.x, f.y); return { ...s.project(at), get: (): Tap | null => ({ x: f.x, y: f.y, at, spot: null, flag }) } })
+  const lots = standouts(facts, PICKABLE).map(({ name, at }) => {
+    const top = seat(at[0], at[1])
+    const p = s.project(top)
+    // 앞 건물에 가렸으면 건너뛴다. 탑은 여러 조각이라 자료 차례 대신 닿은 자리로 본다
+    return { ...p, get: () => { const t = s.tap(p.x, p.y); return t?.spot && t.flag < 0 && ((name && t.spot.name === name) || t.at.distanceTo(top) < 2) ? t : null } }
+  })
+  return [...quiz ? [] : flags, ...lots].filter((p) => p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight - bench.offsetHeight).sort((a, b) => a.x - b.x)
+}
+const pickable = () => !!stage && !stage.walking && !isBusy() && !filming && shown === state.town
+function pickBeside(way: 1 | -1) {
+  if (!pickable()) return
+  const all = reach()
+  if (way < 0) all.reverse()
+  const from = tapped && stage!.project(tapped.at).x
+  const i = from === null ? 0 : Math.max(0, all.findIndex((p) => (p.x - from) * way > 0.01))
+  for (const p of [...all.slice(i), ...all.slice(0, i)]) {
+    const t = p.get()
+    if (t && !(tapped && sameSpot(t, tapped))) { learned(); openCard(t); return }
+  }
+  if (!tapped) say('이 각도에서는 고를 건물이 보이지 않아요. Home 키로 처음 각도로 돌아가 주세요.')
+}
+/** 골라 둔 쪽지로 들어간다. 아직 없으면 화면 가운데에서 가장 가까운 건물을 연다 */
+function pickHere() {
+  if (!pickable()) return
+  if (!tapped) {
+    const [x, y] = [innerWidth / 2, (innerHeight - bench.offsetHeight) / 2]
+    const mid = stage!.tap(x, y)
+    let t = mid?.spot || (mid && mid.flag >= 0) ? mid : null
+    if (!t) for (const p of reach().sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))) if ((t = p.get())) break
+    if (!t) { pickBeside(1); return }
+    learned()
+    openCard(t)
+  }
+  if (tapped) $(quiz ? 'card-close' : tapped.flag >= 0 ? 'pull' : 'plant').focus({ preventScroll: true })
+}
+
 // 하루 보기
 const play = $('play')
 function playing(on: boolean) { play.setAttribute('aria-pressed', String(on)); $('play-label').textContent = on ? '멈추기' : '하루 보기' }
@@ -696,6 +745,15 @@ album.addEventListener('toggle', (e) => {
   const y = r.bottom - from < list.clientHeight - 60 ? offsetOf(groups[i]) : offsetOf(now) - (list.clientHeight - r.height) / 2
   goGroup(i, y, false)
   now.focus({ preventScroll: true })
+})
+// 판이 열린 동안 Tab 은 판 안에서 돈다. 나갈 때는 Esc 나 닫기
+album.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return
+  const all = [...album.querySelectorAll<HTMLElement>('button, input, a[href]')].filter((el) => el.offsetParent && el.tabIndex >= 0)
+  const [head, tail] = [all[0], all[all.length - 1]]
+  if (document.activeElement !== (e.shiftKey ? head : tail)) return
+  e.preventDefault()
+  ;(e.shiftKey ? tail : head).focus()
 })
 // 묶음으로 건너뛰기
 const groups = [...list.children] as HTMLElement[]
@@ -1188,15 +1246,22 @@ $('home').addEventListener('click', () => { stage?.home(); clearHead() })
 document.addEventListener('touchstart', () => {}, { passive: true })
 const hint = $('hint')
 hint.textContent = matchMedia('(pointer: coarse)').matches ? '끌어서 돌리고, 두\u00a0손가락으로 확대해요' : '끌어서 돌리고, 휠로 확대해요'
+// 키보드로 처음 들어온 사람에게는 키를 알려 준다
+canvas.addEventListener('focus', () => {
+  if (!canvas.matches(':focus-visible') || stage?.walking) return
+  hint.textContent = '화살표 키로 돌리고, Shift와\u00a0좌우 화살표로 건물을 골라요'
+  hint.classList.remove('gone')
+}, { once: true })
 const seen = () => { moved = true; hint.classList.add('gone') }
 canvas.addEventListener('pointerdown', seen)
 canvas.addEventListener('wheel', seen, { passive: true })
 canvas.addEventListener('keydown', (e) => {
   const act: Record<string, () => void> = {
     ArrowLeft: () => stage?.turn(-8, 0), ArrowRight: () => stage?.turn(8, 0), ArrowUp: () => stage?.turn(0, -5), ArrowDown: () => stage?.turn(0, 5),
-    Enter: () => { tapAt(innerWidth / 2, (innerHeight - bench.offsetHeight) / 2); if (tapped) $(quiz ? 'card-close' : tapped.flag >= 0 ? 'pull' : 'plant').focus() },
+    Enter: pickHere,
     '+': () => stage?.zoom(0.88), '=': () => stage?.zoom(0.88), '-': () => stage?.zoom(1.14), Home: () => stage?.home(), '0': () => stage?.home(),
   }
+  if (e.shiftKey) Object.assign(act, { ArrowLeft: () => pickBeside(-1), ArrowRight: () => pickBeside(1) })
   if (stage?.walking) Object.assign(act, { ArrowUp: () => stage?.stroll(1.2), ArrowDown: () => stage?.stroll(-1.2), Enter: () => {} })
   if (!act[e.key] || e.metaKey || e.ctrlKey) return
   e.preventDefault()

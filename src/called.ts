@@ -71,6 +71,19 @@ export function called(raw: Raw, i: number, town: string, name: string, height: 
   return { title, facts }
 }
 
+/** 이름 있는 곳이 이보다 적은 동네에서만 이름 없는 건물로 채운다 */
+const ENOUGH = 12
+/** 키보드로 차례로 고를 곳. 이름표 자리, 이름 있는 건물을 큰 것부터 n 곳까지. at 은 자료 좌표 */
+export function standouts(raw: Raw, n: number): { name: string; at: P }[] {
+  const lots = open(raw).lots
+    .map((l, i) => ({ name: l.name, at: l.c, big: Math.abs(area(l.p[0])) * Math.max(1, Number(raw.buildings[i][0])) }))
+    .sort((a, b) => b.big - a.big)
+  const named = new Map<string, P>(raw.marks.map(([name, x, y]) => [name, [x, y]]))
+  for (const l of lots) if (l.name && !named.has(l.name)) named.set(l.name, l.at)
+  const list = [...named].map(([name, at]) => ({ name, at }))
+  return [...list, ...lots.filter((l) => !l.name).slice(0, Math.max(0, ENOUGH - list.length)).map(({ name, at }) => ({ name, at }))].slice(0, n)
+}
+
 /** 층수는 한 층을 3.3m 로 본 어림. 아주 높은 건물은 층마다 높이가 달라 적지 않는다 */
 export const tall = (m: number) => (m < 100 && m >= 3 ? `${Math.round(m)}m, 약 ${Math.max(1, Math.round(m / 3.3))}층 높이` : `${Math.round(m)}m`)
 

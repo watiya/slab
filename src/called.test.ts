@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { called, tall } from './called'
+import { called, standouts, tall } from './called'
 import type { Raw } from './model'
 
 const lot = (x: number, y: number, s: number) => [[x, y, x + s, y, x + s, y + s, x, y + s]]
@@ -26,4 +26,9 @@ it('모르는 종류와 높이를 지어내지 않고, 어림은 어림이라고
 it('여러 조각으로 나뉜 건물은 바닥 넓이를 적지 않는다', () => {
   const r = raw([[60, 0, 0, 'yes', lot(0, 0, 300)], [90, 60, 0, 'yes', lot(100, 100, 100)]])
   expect(called(r, 0, '북촌', '', 6).facts.map((f) => f.label)).toEqual(['높이'])
+})
+it('키보드로 고를 건물은 이름 있는 것부터, 같은 이름은 한 번만', () => {
+  const r = raw([[60, 0, 2, 'yes', lot(0, 0, 900)], [60, 0, 0, 'yes', lot(2000, 0, 100), '작은집'], [60, 0, 0, 'yes', lot(0, 2000, 300), '큰집'], [60, 0, 0, 'yes', lot(500, 2000, 200), '큰집']])
+  expect(standouts(r, 9).map((s) => s.name)).toEqual(['큰집', '작은집', ''])
+  expect(standouts(r, 1)).toEqual([{ name: '큰집', at: [150, 2150] }])
 })

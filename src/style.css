@@ -557,11 +557,39 @@ main:has(:is(#papers, #keep):popover-open) .hint, .filming .hint { visibility: h
   .papers i, .papers i svg { width: 48px; height: 39.4px; }
   .album-acts svg { display: none; }
 }
+/* 아주 크게 확대한 화면. 한 줄에 못 서는 단추는 줄을 바꾼다 */
+@media (max-width: 299px) {
+  .hint { display: none; }
+  h1 { font-size: 22px; }
+  body:not(.quizzing) .bench { grid-template: "place place place" "play dial more" "seasons seasons seasons" "names paper now" "save save save" / auto minmax(0, 1fr) auto; }
+  .bench .save { justify-self: stretch; width: auto; }
+  .album { height: calc(100dvh - 12px); }
+  .album-scope button { font-size: 15px; }
+  .album-scope i { display: none; }
+  .album-acts { flex-wrap: wrap; justify-content: flex-start; }
+  .album:popover-open .album-name { display: none; }
+  .card { width: calc(100% - 24px); padding-inline: 12px; }
+  .card dl div { grid-template-columns: 1fr; }
+  .quizzing :is(#home, #marks-row) { display: none; }
+  .quizzing h1 { padding-right: 40px; }
+}
 /* 짧은 폰은 이름을 접고 찾기칸을 맨 윗줄로. 모두 몇 곳인지는 출처 옆에 */
 @media (max-width: 619px) and (max-height: 640px) {
   .album:popover-open { grid-template: "find shut" auto "bar bar" auto "list list" minmax(0, 1fr) "acts acts" auto "foot foot" auto / minmax(0, 1fr) auto; }
   .album-name { grid-area: foot; place-self: start; gap: 5px; }
   .album h2, .album #seen-text { font-size: 12.5px; line-height: 18px; font-weight: 600; letter-spacing: -.03em; color: var(--ink2); }
+}
+/* 확대해서 낮아진 좁은 화면. 글과 모형이 겹치지 않게 제목만 남긴다 */
+@media (max-width: 620px) and (max-height: 400px) {
+  .head p:not(.hush), .hint, .quizzing .seasons { display: none; }
+  .quizzing .bench { grid-template: "picks" "time" / minmax(0, 1fr); }
+  .quizzing .head { min-height: 0; }
+  h1 { font-size: 22px; }
+  /* 판과 쪽지는 화면을 다 쓰고 안에서 넘긴다 */
+  .album { height: calc(100dvh - 12px); overflow-y: auto; }
+  .album:popover-open { grid-template-rows: auto auto minmax(130px, 1fr) auto auto; }
+  .keep { bottom: 8px; max-height: calc(100dvh - 16px); }
+  .card { max-height: calc(100dvh - 16px); overflow-y: auto; }
 }
 /* 낮은 가로 화면 */
 @media (max-height: 560px) and (min-width: 621px) {
